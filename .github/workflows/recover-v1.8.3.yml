@@ -1,0 +1,60 @@
+name: Recover Novita Translate v1.8.3 Packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download official v1.8.3 release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p downloads recovered
+          gh release download v1.8.3 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --dir downloads \
+            --pattern "Novita-Translate-Chrome-v1.8.3.zip" \
+            --pattern "Novita-Translate-Edge-v1.8.3.zip" \
+            --pattern "Novita-Translate-Firefox-v1.8.3.zip"
+
+      - name: Verify official package checksums
+        run: |
+          cd downloads
+          echo "0375c09773c99c78603afb0d680256fb396930d67d7cbc37aaa69a00ac7bfb4a  Novita-Translate-Chrome-v1.8.3.zip" | sha256sum --check
+          echo "596a2c712df35bfe883a4bd217b20b35894b79af95d1f1d21e9b6a1d9b129978  Novita-Translate-Edge-v1.8.3.zip" | sha256sum --check
+          echo "b7185da3a06403ca91a3e866ec49f893d173012d3c61705c8ee2f5e62018fdeb  Novita-Translate-Firefox-v1.8.3.zip" | sha256sum --check
+
+      - name: Extract browser packages
+        run: |
+          for browser in Chrome Edge Firefox; do
+            archive="downloads/Novita-Translate-${browser}-v1.8.3.zip"
+            mkdir -p "recovered/${browser}"
+            unzip -q "$archive" -d "recovered/${browser}"
+          done
+
+      - name: Record package versions
+        run: |
+          {
+            echo "Novita Translate v1.8.3 recovery"
+            echo "Source: official GitHub Release assets"
+            for browser in Chrome Edge Firefox; do
+              echo ""
+              echo "## ${browser}"
+              find "recovered/${browser}" -name manifest.json -print -exec grep -m1 '"version"' {} \; || true
+            done
+          } > recovered/RECOVERY-INFO.txt
+
+      - name: Upload original ZIPs and extracted source
+        uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-v1.8.3-recovered-source
+          path: |
+            downloads/*.zip
+            recovered/
+          if-no-files-found: error
+          retention-days: 90
