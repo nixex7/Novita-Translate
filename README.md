@@ -2,23 +2,21 @@
 
 Novita Translate is a browser extension project for translating YouTube lyrics and subtitles. The project targets Google Chrome, Microsoft Edge (Chromium), and Mozilla Firefox.
 
-## Current working version
+## Current version
 
-**Version:** v1.8.6 — focused LRCLIB artist-match correction prepared for Chrome, Edge, and Firefox.
+**Latest release: [v1.8.6](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.6)**
 
-This update is intended to prevent LRCLIB from selecting a different song that shares the same title but belongs to another artist. It does not change the translation engines, other lyric providers, buttons, or interface.
+v1.8.6 includes a focused LRCLIB artist-match correction to prevent selecting a different song that shares the same title but belongs to another artist. The change is limited to LRCLIB matching; it does not change the translation engines, other lyric providers, buttons, or interface.
 
-**Publication status:** v1.8.6 is prepared as a fix package but has not yet been published as a GitHub release.
+### Downloads
 
-## Latest published release
+- [Google Chrome — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Chrome-v1.8.6-fix.zip)
+- [Microsoft Edge — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Edge-v1.8.6-fix.zip)
+- [Mozilla Firefox — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Firefox-v1.8.6-fix.zip)
 
-**Release:** [v1.8.5](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.5)
+## Previous release
 
-Download the published browser packages from the GitHub release:
-
-- [Google Chrome](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.5/Novita-Translate-Chrome-v1.8.5.zip)
-- [Microsoft Edge](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.5/Novita-Translate-Edge-v1.8.5.zip)
-- [Mozilla Firefox](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.5/Novita-Translate-Firefox-v1.8.5.zip)
+[Novita Translate v1.8.5](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.5)
 
 ## Translation engines
 
@@ -58,7 +56,7 @@ Keep the supported browser packages aligned in features wherever browser APIs al
 - `docs/COMPATIBILITY.md` — browser and Android compatibility notes.
 - `docs/RELEASES.md` — release packaging checklist.
 
-**Source-code status:** This repository currently contains project documentation and release-package files, but not the complete extension source. The source should be added in a clearly versioned directory (for example, `source/v1.8.5/`) before the repository is presented as a complete, reproducible source distribution.
+**Source-code status:** This repository currently contains project documentation and release-package files, but not the complete extension source. The source should be added in a clearly versioned directory before the repository is presented as a complete, reproducible source distribution.
 
 ## Development and release checklist
 
