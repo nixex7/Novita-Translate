@@ -1,0 +1,29 @@
+
+name: Extract Novita Translate Source
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract browser packages
+        run: |
+          mkdir -p extracted
+          for file in releases/*.zip; do
+            [ -f "$file" ] || continue
+            name=$(basename "$file" .zip)
+            mkdir -p "extracted/$name"
+            unzip -o "$file" -d "extracted/$name"
+          done
+
+      - name: Upload extracted source
+        uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-extracted-source
+          path: extracted/
+          if-no-files-found: error
