@@ -2,17 +2,23 @@
 
 Novita Translate is a browser extension project for translating YouTube lyrics and subtitles. The project targets Google Chrome, Microsoft Edge (Chromium), and Mozilla Firefox.
 
+## Current working version
+
+**Version:** v1.8.6 — focused LRCLIB artist-match correction prepared for Chrome, Edge, and Firefox.
+
+This update is intended to prevent LRCLIB from selecting a different song that shares the same title but belongs to another artist. It does not change the translation engines, other lyric providers, buttons, or interface.
+
+**Publication status:** v1.8.6 is prepared as a fix package but has not yet been published as a GitHub release.
+
 ## Latest published release
 
-**Release:** [v1.8.3](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.3)
+**Release:** [v1.8.5](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.5)
 
-Download the browser packages from the GitHub release:
+Download the published browser packages from the GitHub release:
 
-- [Google Chrome](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.3/Novita-Translate-Chrome-v1.8.3.zip)
-- [Microsoft Edge](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.3/Novita-Translate-Edge-v1.8.3.zip)
-- [Mozilla Firefox](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.3/Novita-Translate-Firefox-v1.8.3.zip)
-
-The release is published, but its source code has not yet been added to this repository. The downloadable archives are release assets; their contents should be checked against the current source before treating them as verified builds of the latest translator configuration.
+- [Google Chrome](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.5/Novita-Translate-Chrome-v1.8.5.zip)
+- [Microsoft Edge](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.5/Novita-Translate-Edge-v1.8.5.zip)
+- [Mozilla Firefox](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.5/Novita-Translate-Firefox-v1.8.5.zip)
 
 ## Translation engines
 
@@ -52,7 +58,7 @@ Keep the supported browser packages aligned in features wherever browser APIs al
 - `docs/COMPATIBILITY.md` — browser and Android compatibility notes.
 - `docs/RELEASES.md` — release packaging checklist.
 
-**Source-code status:** This repository currently contains project documentation and release-package files, but not the complete extension source. The source should be added in a clearly versioned directory (for example, `source/v1.8.3/`) before the repository is presented as a complete, reproducible source distribution.
+**Source-code status:** This repository currently contains project documentation and release-package files, but not the complete extension source. The source should be added in a clearly versioned directory (for example, `source/v1.8.5/`) before the repository is presented as a complete, reproducible source distribution.
 
 ## Development and release checklist
 
