@@ -24,7 +24,24 @@ The selected engine lineup for the project is:
 
 Public translation services can change availability, impose limits, or become temporarily unreachable. Mozhi availability depends on the public instance being used; do not assume every instance is online or offers identical service.
 
-The following previously considered providers are not part of the selected lineup: Tencent TranSmart, Yandex, DeepSeek, Groq, Gemini, OpenRouter, Apertium, Lingva Translate, and LibreTranslate.
+The following previously considered providers are not part of the selected translation lineup: Tencent TranSmart, Yandex, DeepSeek, Groq, OpenRouter, Apertium, Lingva Translate, and LibreTranslate. Gemini is not a translation engine in this project; it is reserved for optional intelligent lyric search, described below.
+
+## Lyric search sources
+
+Lyric search is separate from lyric translation. Keep all existing lyric-search sources and make the following additions without replacing or disabling the current providers:
+
+- **LyricFind** — an additional lyric-search source: [lyrics.lyricfind.com](https://lyrics.lyricfind.com/). Any integration must respect LyricFind's access requirements, licensing, and service terms.
+- **Gemini (Google AI)** — an optional intelligent-search assistant for finding lyrics. It is a search feature, not a translation provider. Depending on the integration, users may need to supply their own Google AI API key; it should remain optional and must not block the other lyric-search sources.
+
+The intended separation is:
+
+| Feature | Providers |
+|---|---|
+| Lyric search | All existing sources, plus LyricFind |
+| Intelligent lyric search | Optional Gemini / Google AI |
+| Lyric translation | MyMemory (default), Google Translate, and Mozhi |
+
+Adding either source must not remove existing search options or change the default translation engine.
 
 ## Browser support
 
