@@ -26,22 +26,21 @@ Public translation services can change availability, impose limits, or become te
 
 The following previously considered providers are not part of the selected translation lineup: Tencent TranSmart, Yandex, DeepSeek, Groq, OpenRouter, Apertium, Lingva Translate, and LibreTranslate. Gemini is not a translation engine in this project; it is reserved for optional intelligent lyric search, described below.
 
-## Lyric search sources
+## Planned for the next version: additional lyric search
 
-Lyric search is separate from lyric translation. Keep all existing lyric-search sources and make the following additions without replacing or disabling the current providers:
+The following two additions are planned for the next version (target: **v1.8.4**). They are not part of the published v1.8.3 release yet.
 
-- **LyricFind** — an additional lyric-search source: [lyrics.lyricfind.com](https://lyrics.lyricfind.com/). Any integration must respect LyricFind's access requirements, licensing, and service terms.
-- **Gemini (Google AI)** — an optional intelligent-search assistant for finding lyrics. It is a search feature, not a translation provider. Depending on the integration, users may need to supply their own Google AI API key; it should remain optional and must not block the other lyric-search sources.
+- **LyricFind** — add as an additional lyric-search source: [lyrics.lyricfind.com](https://lyrics.lyricfind.com/). Integration must respect LyricFind's access requirements, licensing, and service terms.
+- **Gemini (Google AI)** — add as an optional intelligent lyric-search feature. Gemini will help find lyrics; it will not be a translation engine. The integration may require the user to provide their own Google AI API key, and must remain optional.
 
-The intended separation is:
+All existing lyric-search sources must remain available. Neither addition may replace an existing source or change the default translation engine.
 
-| Feature | Providers |
+| Feature | Planned behavior |
 |---|---|
-| Lyric search | All existing sources, plus LyricFind |
-| Intelligent lyric search | Optional Gemini / Google AI |
-| Lyric translation | MyMemory (default), Google Translate, and Mozhi |
+| Lyric search | Keep all existing sources and add LyricFind |
+| Intelligent lyric search | Add optional Gemini / Google AI |
+| Lyric translation | Keep MyMemory (default), Google Translate, and Mozhi |
 
-Adding either source must not remove existing search options or change the default translation engine.
 
 ## Browser support
 
