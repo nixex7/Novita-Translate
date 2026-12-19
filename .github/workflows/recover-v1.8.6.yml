@@ -1,0 +1,44 @@
+name: Recover Novita Translate v1.8.6 Packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download v1.8.6 browser packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p downloads recovered/Chrome recovered/Edge recovered/Firefox
+          gh release download v1.8.6 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --dir downloads \
+            --pattern "Novita-Translate-Chrome-v1.8.6-fix.zip" \
+            --pattern "Novita-Translate-Edge-v1.8.6-fix.zip" \
+            --pattern "Novita-Translate-Firefox-v1.8.6-fix.zip"
+
+      - name: Verify package checksums
+        working-directory: downloads
+        run: |
+          echo "dad6bd424fcc75befa1163b99b65c22f1b223f34ff6aa91b59da63023d6fb829  Novita-Translate-Chrome-v1.8.6-fix.zip" | sha256sum -c -
+          echo "3e23d1ba8e4c3220bbb956413d706549d7b02eaca1fa57e19f2bd743c43067f7  Novita-Translate-Edge-v1.8.6-fix.zip" | sha256sum -c -
+          echo "2f6cac582f3cc3d7a75d98e665ad7495d8bde5e15856d423b4176546d6a6ffb1  Novita-Translate-Firefox-v1.8.6-fix.zip" | sha256sum -c -
+
+      - name: Extract browser packages
+        run: |
+          unzip -q downloads/Novita-Translate-Chrome-v1.8.6-fix.zip -d recovered/Chrome
+          unzip -q downloads/Novita-Translate-Edge-v1.8.6-fix.zip -d recovered/Edge
+          unzip -q downloads/Novita-Translate-Firefox-v1.8.6-fix.zip -d recovered/Firefox
+
+      - name: Upload recovered v1.8.6 source
+        uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-v1.8.6-recovered-source
+          path: recovered/
+          if-no-files-found: error
+          retention-days: 90
