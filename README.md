@@ -6,7 +6,7 @@ Novita Translate is a browser extension project for translating YouTube lyrics a
 
 **Latest published release: [v1.8.6](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.6)**
 
-A corrected v1.8.6 build is being prepared and validated; it is not yet a new published release. The corrected browser packages include the following lyric-search fixes:
+The published v1.8.6 release includes corrected browser packages for Chrome, Edge, and Firefox. The packages include the following lyric-search fixes:
 
 - **LRCLIB artist matching:** compares candidates against the video artist and recognized artist aliases, including alternate/parenthetical names and channel-derived names. This is intended to prevent a same-title result by an unrelated artist from being selected.
 - **Timestamped lyrics in YouTube descriptions:** **Find lyrics independently** checks the current video's description for lyric lines with explicit timestamps and preserves those timestamps when displaying synchronized lyrics.
@@ -16,9 +16,9 @@ These changes are limited to independent lyric discovery and LRCLIB candidate se
 
 ### Downloads — published v1.8.6
 
-- [Google Chrome — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Chrome-v1.8.6-fix.zip)
-- [Microsoft Edge — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Edge-v1.8.6-fix.zip)
-- [Mozilla Firefox — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Firefox-v1.8.6-fix.zip)
+- [Google Chrome — corrected v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Chrome-v1.8.6-corrected.1.zip)
+- [Microsoft Edge — corrected v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Edge-v1.8.6-corrected.zip)
+- [Mozilla Firefox — corrected v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Firefox-v1.8.6-corrected.zip)
 
 ## Previous release
 
@@ -64,7 +64,7 @@ Keep the supported browser packages aligned in features wherever browser APIs al
 - `docs/COMPATIBILITY.md` — browser and Android compatibility notes.
 - `docs/RELEASES.md` — release packaging checklist.
 
-**Source-code status:** The repository's default branch currently contains project documentation and release-package files rather than the complete extension source tree. The recovered and corrected v1.8.6 browser source is being handled as a separate package; it has not yet been published as a new GitHub release.
+**Source-code status:** The repository's default branch currently contains project documentation and release-package files rather than the complete extension source tree. The corrected v1.8.6 browser packages are attached to the published GitHub release. The source archive is also available from the release page when provided as an asset.
 
 ## Development and release checklist
 
