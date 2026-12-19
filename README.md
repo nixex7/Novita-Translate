@@ -4,11 +4,17 @@ Novita Translate is a browser extension project for translating YouTube lyrics a
 
 ## Current version
 
-**Latest release: [v1.8.6](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.6)**
+**Latest published release: [v1.8.6](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.6)**
 
-v1.8.6 includes a focused LRCLIB artist-match correction to prevent selecting a different song that shares the same title but belongs to another artist. The change is limited to LRCLIB matching; it does not change the translation engines, other lyric providers, buttons, or interface.
+A corrected v1.8.6 build is being prepared and validated; it is not yet a new published release. The corrected browser packages include the following lyric-search fixes:
 
-### Downloads
+- **LRCLIB artist matching:** compares candidates against the video artist and recognized artist aliases, including alternate/parenthetical names and channel-derived names. This is intended to prevent a same-title result by an unrelated artist from being selected.
+- **Timestamped lyrics in YouTube descriptions:** **Find lyrics independently** checks the current video's description for lyric lines with explicit timestamps and preserves those timestamps when displaying synchronized lyrics.
+- **Real timestamps only:** the description parser uses timestamps actually present in the text; it does not invent synchronization times for untimed lyrics.
+
+These changes are limited to independent lyric discovery and LRCLIB candidate selection. They do not add translation engines or change the translation-provider lineup.
+
+### Downloads — published v1.8.6
 
 - [Google Chrome — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Chrome-v1.8.6-fix.zip)
 - [Microsoft Edge — v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Edge-v1.8.6-fix.zip)
@@ -45,7 +51,9 @@ Keep the supported browser packages aligned in features wherever browser APIs al
 
 - Preserve existing lyric search and translation behavior when making changes.
 - Keep subtitle and timed-lyrics handling intact.
-- Keep lyric search independent of YouTube caption tracks where supported by the existing implementation.
+- Keep **Find lyrics independently** separate from YouTube caption-track discovery.
+- When explicit timestamped lyrics are present in the YouTube video description, preserve those timestamps; do not fabricate timing for plain, untimed text.
+- LRCLIB matches must account for the actual video artist and recognized artist aliases rather than relying on a title-only match.
 - OCR was intentionally removed and must not be reintroduced unless explicitly requested.
 - The obsolete “Align original lyric” feature and its manual audio-capture controls must remain removed.
 - Do not remove working features as part of provider or browser-compatibility updates.
@@ -56,7 +64,7 @@ Keep the supported browser packages aligned in features wherever browser APIs al
 - `docs/COMPATIBILITY.md` — browser and Android compatibility notes.
 - `docs/RELEASES.md` — release packaging checklist.
 
-**Source-code status:** This repository currently contains project documentation and release-package files, but not the complete extension source. The source should be added in a clearly versioned directory before the repository is presented as a complete, reproducible source distribution.
+**Source-code status:** The repository's default branch currently contains project documentation and release-package files rather than the complete extension source tree. The recovered and corrected v1.8.6 browser source is being handled as a separate package; it has not yet been published as a new GitHub release.
 
 ## Development and release checklist
 
@@ -64,5 +72,7 @@ Keep the supported browser packages aligned in features wherever browser APIs al
 2. Use MyMemory as the default provider, with Google Translate and Mozhi as alternatives.
 3. Test each provider against its actual service endpoint; do not describe a provider as working based only on syntax checks.
 4. Validate Chrome, Edge, and Firefox packages separately.
-5. Confirm that the release archives match the source being published.
-6. Include the versioned source alongside future releases so users can inspect, build, and contribute to the project.
+5. Test LRCLIB against same-title songs by different artists, including Japanese artist/title metadata and recognized aliases.
+6. Test description-based lyric extraction with timestamped and untimed examples; never invent timestamps.
+7. Confirm that the release archives match the source being published.
+8. Include the versioned source alongside future releases so users can inspect, build, and contribute to the project.
