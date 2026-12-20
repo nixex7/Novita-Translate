@@ -112,14 +112,14 @@
 /* Compact control for hiding the four video action buttons. */
 .ytsub-controls-toggle {
   appearance: none;
-  min-width: 34px;
-  min-height: 34px;
+  min-width: 48px;
+  min-height: 48px;
   border: 1px solid rgba(255,255,255,.28);
   border-radius: 999px;
-  padding: 6px 11px;
+  padding: 7px 12px;
   background: rgba(28,42,66,.96);
   color: #fff;
-  font: 600 11px/1.2 Arial, sans-serif;
+  font: 700 28px/1 Arial, sans-serif;
   cursor: pointer;
   box-shadow: 0 2px 8px rgba(0,0,0,.28);
 }
@@ -147,10 +147,10 @@
   display: none !important;
 }
 
-/* Music-note toggle cycles through six accent colors, changing every 10 minutes. */
+/* Music-note toggle cycles through six accent colors, changing every 30 seconds. */
 .ytsub-controls-toggle {
   color: #ffcf5a;
-  animation: novita-note-color-cycle 60min steps(1, end) infinite;
+  animation: novita-note-color-cycle 3min steps(1, end) infinite;
 }
 @keyframes novita-note-color-cycle {
   0%, 100% { color: #ffcf5a; }
