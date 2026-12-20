@@ -22,9 +22,9 @@ The extension detects the current YouTube video ID and accepts pasted original l
 
 **Cloudflare Whisper is the only transcription engine.** The Worker tries these audio extraction providers in order:
 
-1. **Firecrawl** — POST `https://api.firecrawl.dev/v2/scrape` with `formats: ["audio"]`. The API returns a signed Google Cloud Storage MP3 URL. Audio extraction costs 5 credits per video page. The published free tier is 1,000 credits/month, so the theoretical ceiling is about 200 audio extractions/month before other usage and rate limits.
+1. **Firecrawl** — POST `https://api.firecrawl.dev/v2/scrape` with `formats: ["audio"]`. The API returns a signed Google Cloud Storage MP3 URL. Audio extraction costs 5 credits per video page. Firecrawl documents audio extraction at 5 credits per page. Check the current plan balance and limits in the Firecrawl account before testing; the theoretical call count depends on the account's available credits.
 2. **Samplecut** — POST `https://api.samplecut.app/v1/downloads` with `response: "file"`; the Worker receives MP3 bytes directly. No API key is required. Its published anonymous limit is 10 calls per 10 minutes per source IP, videos up to 60 minutes, and availability is best-effort without an SLA. The optional `SAMPLECUT_API_KEY` can be used if Samplecut issues a key with its own limits.
-RapidAPI is intentionally deferred for a later update. It is not called by the Worker and requires no key or download-host configuration at this stage.
+RapidAPI is intentionally deferred for a later update. It is not called by the Worker and requires no key or download-host configuration at this stage. Provider API contracts were checked against the current official Firecrawl and Samplecut documentation; that does not replace a live credentialed test from this Worker.
 
 If one extraction provider fails, the Worker tries the next. Only after audio bytes are obtained does it call Cloudflare Whisper once. The response reports `audioSource` and `providersTried`. If all sources fail, the Worker returns `ALL_AUDIO_PROVIDERS_FAILED` and does not pretend transcription succeeded.
 
@@ -46,7 +46,7 @@ Never put provider credentials in extension files or `wrangler.toml`. RapidAPI s
 - These services are third-party extraction providers, not official YouTube audio APIs. Public visibility does not grant permission to download or process a video's audio. Use them only for content you own or are otherwise authorized to process, and comply with each provider's terms.
 - Provider availability is not guaranteed. YouTube may block a source, a provider may change its response, and free quotas/rate limits can change.
 - The Worker currently accepts at most 10 MB of audio for Whisper and enforces that limit while streaming the response, even when the provider omits Content-Length. Long or high-bitrate audio may exceed this limit; no automatic chunking is implemented.
-- Samplecut's anonymous limit is per source IP. Requests from a shared Cloudflare Worker egress IP can therefore share that allowance.
+- Samplecut documents an anonymous limit of 10 calls per 10 minutes per source IP. Requests from a shared Cloudflare Worker egress IP can therefore share that allowance.
 - Firecrawl signed audio URLs expire; the Worker fetches them immediately and does not store the URL.
 
 ## Setup
