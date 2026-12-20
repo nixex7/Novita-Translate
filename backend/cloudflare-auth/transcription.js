@@ -282,7 +282,7 @@ async function transcribeWithWyzie(videoId, env) {
       authorization: "Bearer " + key,
       "content-type": "application/json",
       accept: "application/json",
-      "idempotency-key": "novita-" + videoId
+      "idempotency-key": "novita-" + crypto.randomUUID().replace(/-/g, "")
     },
     body: JSON.stringify({ url: videoUrl, format: "vtt" }),
     redirect: "error"
