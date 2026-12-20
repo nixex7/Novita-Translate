@@ -4,9 +4,7 @@
   "short_name": "Novita Translate",
   "version": "1.8.6",
   "description": "Independent lyric discovery and YouTube subtitle translation.",
-  "permissions": [
-    "storage"
-  ],
+  "permissions": ["storage"],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://youtube.com/*",
@@ -45,25 +43,12 @@
     "https://generativelanguage.googleapis.com/*",
     "https://*.workers.dev/*"
   ],
-  "background": {
-    "service_worker": "background.js"
-  },
-  "action": {
-    "default_title": "Novita Translate",
-    "default_popup": "popup.html"
-  },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "css": [
-        "subtitles.css"
-      ],
-      "run_at": "document_idle"
-    }
-  ]
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "Novita Translate", "default_popup": "popup.html"},
+  "content_scripts": [{
+    "matches": ["https://www.youtube.com/*", "https://youtube.com/*"],
+    "js": ["content.js"],
+    "css": ["subtitles.css"],
+    "run_at": "document_idle"
+  }]
 }
