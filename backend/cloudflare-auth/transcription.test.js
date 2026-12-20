@@ -201,7 +201,11 @@ test("converts Whisper WebVTT cues into timed segments when segments are omitted
       AUDIO_SOURCE_HOSTS: "audio.example",
       AI: { run: async () => ({
         text: "Hello world",
-        vtt: "WEBVTT\\n\\n00:00:01.000 --> 00:00:02.500\\nHello world\\n"
+        vtt: `WEBVTT
+
+00:00:01.000 --> 00:00:02.500
+Hello world
+`
       }) }
     }, { id: 1 });
     const data = await response.json();
