@@ -61,7 +61,7 @@ jobs:
               with open(manifest_path, encoding='utf-8') as f: manifest = json.load(f)
               permissions = manifest.setdefault('host_permissions', [])
               with open(bg_path, encoding='utf-8') as f: bg = f.read()
-              match = re.search(r'const\\s+LYRIC_SITES\\s*=\\s*\\[(.*?)\\];', bg, re.S)
+              match = re.search(r'const\s+LYRIC_SITES\s*=\s*\[(.*?)\];', bg, re.S)
               if not match: raise SystemExit(f'{browser}: LYRIC_SITES array not found')
               existing = match.group(1)
               new_entries = []
@@ -71,11 +71,11 @@ jobs:
                   host = 'https://' + domain + '/*'
                   if host not in permissions: permissions.append(host)
               if new_entries:
-                  separator = ',\\n' if existing.strip() else ''
-                  replacement = existing.rstrip() + separator + ',\\n'.join(new_entries) + '\\n'
+                  separator = ',\n' if existing.strip() else ''
+                  replacement = existing.rstrip() + separator + ',\n'.join(new_entries) + '\n'
                   bg = bg[:match.start(1)] + replacement + bg[match.end(1):]
               with open(bg_path, 'w', encoding='utf-8') as f: f.write(bg)
-              with open(manifest_path, 'w', encoding='utf-8') as f: json.dump(manifest, f, ensure_ascii=False, indent=2); f.write('\\n')
+              with open(manifest_path, 'w', encoding='utf-8') as f: json.dump(manifest, f, ensure_ascii=False, indent=2); f.write('\n')
               out = os.path.join('output', f'Novita-Translate-{browser}-v1.8.6-lyric-sources.zip')
               with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
                   for root, _, files in os.walk(work):
