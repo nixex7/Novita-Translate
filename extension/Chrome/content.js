@@ -8,12 +8,6 @@
     return url.searchParams.get("v") ||
       (url.pathname.startsWith("/shorts/") ? url.pathname.split("/")[2] : null);
   };
-  const normalize = value => clean(value).toLocaleLowerCase()
-    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  const compact = value => normalize(value).replace(/\s+/g, "");
-  const hasCjk = value => /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/u.test(value);
-  const tokens = value => normalize(value).split(/\s+/).filter(Boolean);
 
   const root = document.createElement("div");
   root.id = "novita-autosync";
@@ -21,9 +15,9 @@
     "<section id='novita-auto-panel' hidden>" +
     "<header><strong>Novita · Auto-sync Lyrics</strong><button id='novita-auto-close' type='button' aria-label='Close'>×</button></header>" +
     "<p id='novita-auto-video'></p>" +
-    "<button id='novita-auto-transcribe' type='button'>Transcribe audio with Whisper</button>" +
-    "<button id='novita-auto-retry' type='button' disabled>Show Whisper lyrics again</button>" +
-    "<p id='novita-auto-status' role='status'>Samplecut audio will be sent to Cloudflare Whisper; Firecrawl is the fallback. Sign in and configure your Worker first.</p>" +
+    "<button id='novita-auto-transcribe' type='button'>Transcribe and translate with Whisper</button>" +
+    "<button id='novita-auto-retry' type='button' disabled>Translate Whisper segments again</button>" +
+    "<p id='novita-auto-status' role='status'>Whisper segments will be translated into English using the engine selected in Novita settings. Samplecut is tried first; Firecrawl is the fallback.</p>" +
     "<div id='novita-auto-preview'></div><details id='novita-auto-transcript' hidden><summary>Show full Whisper transcript</summary><pre id='novita-auto-transcript-text'></pre></details></section>";
   document.documentElement.appendChild(root);
 
@@ -33,14 +27,16 @@
   let overlay = null;
   let currentVideo = null;
   let lastTranscription = null;
+  let translationRun = 0;
 
+  const setStatus = message => { $("novita-auto-status").textContent = message; };
   const updateVideo = () => {
     const id = getVideoId();
     $("novita-auto-video").textContent = id ? "Detected YouTube video: " + id : "Waiting for a YouTube video…";
     if (id !== syncedVideoId) clearSync();
   };
-  const setStatus = message => { $("novita-auto-status").textContent = message; };
   const clearSync = () => {
+    translationRun++;
     syncedLines = [];
     syncedVideoId = "";
     if (overlay) overlay.textContent = "";
@@ -65,26 +61,90 @@
   function renderPreview(lines) {
     const preview = $("novita-auto-preview");
     preview.replaceChildren();
-    for (const line of lines.slice(0, 20)) {
+    for (const line of lines.slice(0, 30)) {
       const item = document.createElement("div");
       const time = document.createElement("time");
       time.textContent = line.start.toFixed(1) + "s";
-      const label = document.createElement("span");
-      label.textContent = line.text;
-      item.append(time, label);
+      const textWrap = document.createElement("span");
+      textWrap.className = "novita-line-text";
+      const translated = document.createElement("strong");
+      translated.textContent = line.translatedText || line.originalText;
+      const original = document.createElement("small");
+      original.textContent = line.originalText;
+      textWrap.append(translated, original);
+      item.append(time, textWrap);
       preview.appendChild(item);
     }
   }
 
   function renderTranscript(data) {
-    const details = $("novita-auto-transcript");
     const transcript = $("novita-auto-transcript-text");
     transcript.textContent = typeof data.transcript === "string" && data.transcript.trim()
       ? data.transcript : "Whisper did not return a readable transcript.";
-    details.hidden = false;
+    $("novita-auto-transcript").hidden = false;
   }
 
-  function displayWhisperLyrics() {
+  async function translateSegment(text, engine, sourceLanguage) {
+    const source = sourceLanguage && sourceLanguage !== "auto" ? sourceLanguage : "auto";
+    let url;
+    if (engine === "google") {
+      url = new URL("https://translate.googleapis.com/translate_a/single");
+      url.search = new URLSearchParams({ client: "gtx", sl: source, tl: "en", dt: "t", q: text }).toString();
+    } else if (engine === "mozhi") {
+      url = new URL("https://mozhi.aryak.me/api/translate");
+      url.search = new URLSearchParams({ engine: "google", from: source, to: "en", text }).toString();
+    } else {
+      url = new URL("https://api.mymemory.translated.net/get");
+      url.search = new URLSearchParams({ q: text, langpair: (source === "auto" ? "autodetect" : source) + "|en" }).toString();
+    }
+
+    const response = await fetch(url.toString(), { method: "GET", credentials: "omit" });
+    if (!response.ok) throw new Error(engine + " returned HTTP " + response.status);
+    const data = await response.json();
+    let translated = "";
+    if (engine === "google") {
+      translated = Array.isArray(data?.[0]) ? data[0].map(part => part?.[0] || "").join("") : "";
+    } else if (engine === "mozhi") {
+      translated = data?.["translated-text"] || data?.translatedText || data?.translation || "";
+    } else {
+      translated = data?.responseData?.translatedText || "";
+      if (data?.responseStatus && Number(data.responseStatus) >= 400) {
+        throw new Error(data.responseDetails || "MyMemory could not translate this segment.");
+      }
+    }
+    translated = clean(translated);
+    if (!translated) throw new Error("The translation service returned an empty result.");
+    return translated;
+  }
+
+  async function translateWhisperLines(lines, runId) {
+    const settings = await chrome.storage.sync.get({ engine: "mymemory", sourceLanguage: "auto" });
+    const allowed = ["mymemory", "google", "mozhi"];
+    const engine = allowed.includes(settings.engine) ? settings.engine : "mymemory";
+    let failed = 0;
+    let cursor = 0;
+
+    async function worker() {
+      while (cursor < lines.length) {
+        const index = cursor++;
+        if (runId !== translationRun) return;
+        try {
+          lines[index].translatedText = await translateSegment(
+            lines[index].originalText, engine, settings.sourceLanguage || "auto"
+          );
+        } catch (error) {
+          failed++;
+          lines[index].translatedText = lines[index].originalText;
+          lines[index].translationError = error.message || "Translation failed";
+        }
+      }
+    }
+
+    await Promise.all(Array.from({ length: Math.min(3, lines.length) }, () => worker()));
+    return { engine, failed };
+  }
+
+  async function displayWhisperLyrics() {
     if (!lastTranscription) return;
     const data = lastTranscription;
     const videoId = getVideoId();
@@ -99,7 +159,8 @@
         Number(segment.end) > Number(segment.start)
       )
       .map(segment => ({
-        text: clean(segment.text),
+        originalText: clean(segment.text),
+        translatedText: "",
         start: Number(segment.start),
         end: Number(segment.end),
         timingMethod: "whisper-native"
@@ -109,14 +170,23 @@
       syncedVideoId = "";
       if (overlay) overlay.textContent = "";
       $("novita-auto-preview").replaceChildren();
-      setStatus("Whisper returned a transcript but no timestamped segments. Lyrics cannot be synchronized without Whisper timestamps.");
+      setStatus("Whisper returned no timestamped segments. There is nothing to translate or synchronize.");
       return;
     }
+
+    const runId = ++translationRun;
     syncedLines = lines;
     syncedVideoId = videoId;
+    $("novita-auto-retry").disabled = true;
+    setStatus("Translating " + lines.length + " Whisper segments into English…");
+    const result = await translateWhisperLines(lines, runId);
+    if (runId !== translationRun || videoId !== getVideoId()) return;
     ensureOverlay();
     renderPreview(lines);
-    setStatus("Displaying " + lines.length + " lines transcribed by Whisper with Whisper's original timestamps (audio source: " + (data.audioSource || "unknown") + "). Play the video.");
+    $("novita-auto-retry").disabled = false;
+    const source = data.audioSource || "unknown";
+    setStatus("Translated Whisper's " + lines.length + " timestamped segments with " + result.engine +
+      ". " + result.failed + " segment(s) could not be translated and remain in the original language. Audio source: " + source + ".");
     if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
   }
 
@@ -126,7 +196,7 @@
     const button = $("novita-auto-transcribe");
     button.disabled = true;
     $("novita-auto-retry").disabled = true;
-    setStatus("Trying Samplecut first, then Firecrawl if needed. The selected audio will be sent to Cloudflare Whisper…");
+    setStatus("Trying Samplecut first, then Firecrawl if needed. Sending authorized audio to Cloudflare Whisper…");
     try {
       const result = await chrome.runtime.sendMessage({
         type: "novita:autosync-transcribe",
@@ -139,10 +209,11 @@
       }
       lastTranscription = result.data;
       $("novita-auto-transcript").hidden = true;
-      $("novita-auto-retry").disabled = false;
-      displayWhisperLyrics();
+      renderTranscript(result.data);
+      await displayWhisperLyrics();
     } catch (error) {
-      setStatus((error.message || "Auto-sync could not start.") + (Array.isArray(error.providersTried) && error.providersTried.length ? " Details: " + error.providersTried.join(" · ") : ""));
+      setStatus((error.message || "Auto-sync could not start.") +
+        (Array.isArray(error.providersTried) && error.providersTried.length ? " Details: " + error.providersTried.join(" · ") : ""));
     } finally {
       button.disabled = false;
     }
@@ -152,15 +223,15 @@
     if (!syncedLines.length || syncedVideoId !== getVideoId()) return;
     ensureOverlay();
     if (!currentVideo || !overlay) return;
-    const t = currentVideo.currentTime;
+    const time = currentVideo.currentTime;
     let active = null;
     for (let i = 0; i < syncedLines.length; i++) {
       const line = syncedLines[i];
       const next = syncedLines[i + 1];
       const end = next ? Math.max(line.end, next.start) : line.end;
-      if (t >= line.start && t < end) { active = line; break; }
+      if (time >= line.start && time < end) { active = line; break; }
     }
-    overlay.textContent = active ? active.text : "";
+    overlay.textContent = active ? (active.translatedText || active.originalText) : "";
   }
 
   $("novita-auto-toggle").addEventListener("click", () => {
