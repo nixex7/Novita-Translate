@@ -87,21 +87,40 @@ async function fromFirecrawl(videoId, env) {
 }
 
 async function fromSamplecut(videoId, env) {
-  const headers = { "content-type": "application/json", "x-client-name": "Novita-Translate", accept: "audio/mpeg,audio/wav,application/json" };
+  const headers = {
+    "content-type": "application/json",
+    "x-client-name": "Novita-Translate",
+    accept: "audio/mpeg,audio/wav,application/json"
+  };
   if (env.SAMPLECUT_API_KEY) headers.authorization = "Bearer " + env.SAMPLECUT_API_KEY;
-  const response = await fetch("https://api.samplecut.app/v1/downloads", {
-    method: "POST", headers,
-    body: JSON.stringify({ url: youtubeUrl(videoId), format: "mp3", response: "file" }),
-    signal: AbortSignal.timeout(210000)
-  });
-  const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (AUDIO_TYPES.has(type)) return await readAudioResponse(response, "Samplecut");
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
+  const body = JSON.stringify({ url: youtubeUrl(videoId), format: "mp3", response: "file" });
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const response = await fetch("https://api.samplecut.app/v1/downloads", {
+      method: "POST",
+      headers,
+      body,
+      signal: AbortSignal.timeout(210000)
+    });
+    const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+    if (AUDIO_TYPES.has(type)) return await readAudioResponse(response, "Samplecut");
+
+    const payload = await response.json().catch(() => null);
+    if (response.ok) throw new Error("Samplecut returned an unexpected response (" + (type || "missing content type") + ").");
     const failure = payload?.error || {};
-    throw new Error("Samplecut " + (failure.code || "error") + ": " + (failure.message || ("HTTP " + response.status)));
+    const code = String(failure.code || "request_failed");
+    const message = String(failure.message || ("HTTP " + response.status));
+    const retryable = failure.retryable === true;
+    if (!retryable || attempt === 3) {
+      throw new Error("Samplecut " + code + ": " + message + (retryable ? " (retry limit reached)" : ""));
+    }
+    const retryAfter = Number(response.headers.get("retry-after") || failure.retry_after || 0);
+    if (!Number.isFinite(retryAfter) || retryAfter <= 0 || retryAfter > 12) {
+      throw new Error("Samplecut " + code + ": " + message + ". Retry-After is " + (retryAfter || "not supplied") + " seconds; automatic retry stopped.");
+    }
+    await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
   }
-  throw new Error("Samplecut did not return audio bytes (content type: " + (type || "missing") + ").");
+  throw new Error("Samplecut retry limit reached.");
 }
 
 function findAudioUrl(value, depth = 0) {
