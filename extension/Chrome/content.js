@@ -21,7 +21,7 @@
     "<p id='novita-auto-video'></p><label for='novita-auto-input'>Paste original lyrics</label>" +
     "<textarea id='novita-auto-input' rows='7' placeholder='Paste one lyric line per row…'></textarea>" +
     "<button id='novita-auto-transcribe' type='button'>Find audio and synchronize lyrics</button>" +
-    "<p id='novita-auto-status' role='status'>The Worker will try Firecrawl, Samplecut, and RapidAPI in order, then send the audio to Cloudflare Whisper. Sign in and configure your Worker first.</p>" +
+    "<p id='novita-auto-status' role='status'>The Worker will try Firecrawl and Samplecut, then send the audio to Cloudflare Whisper. Sign in and configure your Worker first.</p>" +
     "<div id='novita-auto-preview'></div></section>";
   document.documentElement.appendChild(root);
 
@@ -105,7 +105,7 @@
     if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const button = $("novita-auto-transcribe");
     button.disabled = true;
-    setStatus("Trying Firecrawl first, then Samplecut and RapidAPI if needed. The selected audio will be sent to Cloudflare Whisper…");
+    setStatus("Trying Firecrawl first, then Samplecut if needed. The selected audio will be sent to Cloudflare Whisper…");
     try {
       const [settings, local] = await Promise.all([
         chrome.storage.sync.get({ novitaApiBase: "" }),
