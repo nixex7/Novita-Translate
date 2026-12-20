@@ -47,8 +47,10 @@ test("falls back from Samplecut to Firecrawl and invokes Whisper once", async ()
     assert.equal(data.providersTried.length, 1);
     assert.match(data.providersTried[0], /^Samplecut:/);
     assert.equal(whisperCalls, 1);
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.match(calls[0].url, /samplecut\.app\/v1\/downloads$/);
+    assert.match(calls[1].url, /api\.firecrawl\.dev\/v2\/scrape$/);
+    assert.match(calls[2].url, /^https:\/\/storage\.googleapis\.com\//);
   } finally {
     globalThis.fetch = originalFetch;
   }
