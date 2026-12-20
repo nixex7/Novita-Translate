@@ -10,7 +10,7 @@ async function hash(s){return hex(new Uint8Array(await crypto.subtle.digest("SHA
 async function body(r){
   try {
     const length=r.headers.get("content-length");
-    if(length!==null&&(!/^\\d+$/.test(length)||Number(length)>8192))return null;
+    if(length!==null&&(!/^\d+$/.test(length)||Number(length)>8192))return null;
     if(!r.body)return null;
     const reader=r.body.getReader(),chunks=[];let total=0;
     try { while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>8192){await reader.cancel();return null;}chunks.push(value);} }
