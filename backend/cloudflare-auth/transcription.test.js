@@ -188,3 +188,26 @@ test("caps JSON bodies on the direct audio endpoint too", async () => {
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /valid approved audioUrl/);
 });
+
+
+test("converts Whisper WebVTT cues into timed segments when segments are omitted", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => audio();
+  try {
+    const response = await transcribeApprovedAudio(new Request("https://worker.example/v1/transcriptions/audio-url", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ audioUrl: "https://audio.example/file.mp3" })
+    }), {
+      AUDIO_SOURCE_HOSTS: "audio.example",
+      AI: { run: async () => ({
+        text: "Hello world",
+        vtt: "WEBVTT\\n\\n00:00:01.000 --> 00:00:02.500\\nHello world\\n"
+      }) }
+    }, { id: 1 });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(data.segments, [{ start: 1, end: 2.5, text: "Hello world" }]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
