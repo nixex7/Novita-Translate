@@ -9,7 +9,7 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 - Hashed bearer sessions, 30-day expiry.
 - 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
 - Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo`.
-- Automatic audio extraction fallback chain: Firecrawl → Samplecut. RapidAPI is deferred and is not part of the active code path.
+- Automatic audio extraction fallback chain: Samplecut → Firecrawl. RapidAPI is deferred and is not part of the active code path.
 - Direct audio URL fetching validates HTTPS hosts, redirects, content type, and caps input at 10 MB using a bounded stream reader.
 - Worker JSON request bodies are capped at 8 KB; CORS denies browser origins unless explicitly allowlisted (or an intentional `*` is configured).
 - Email verification is limited to one code per minute, five per email per hour, and five verification attempts per code.
@@ -19,12 +19,12 @@ The 10,000 daily credits are an individual in-app allowance, not 10,000 Cloudfla
 
 ## Auto-sync Lyrics audio path
 
-The extension detects the current YouTube video ID and accepts pasted original lyrics. It does not use captions/CC, microphone capture, tab capture, or manual audio uploads.
+The extension detects the current YouTube video ID, sends authorized audio for Whisper transcription, then translates Whisper's timestamped segments with the selected browser translation engine. No manually pasted lyrics, caption scraping, microphone capture, tab capture, or manual audio uploads are used.
 
 **Cloudflare Whisper is the only transcription engine.** The Worker tries these audio extraction providers in order:
 
-1. **Firecrawl** — POST `https://api.firecrawl.dev/v2/scrape` with `formats: ["audio"]`. The API returns a signed Google Cloud Storage MP3 URL. Audio extraction costs 5 credits per video page. Firecrawl documents audio extraction at 5 credits per page. Check the current plan balance and limits in the Firecrawl account before testing; the theoretical call count depends on the account's available credits.
-2. **Samplecut** — POST `https://api.samplecut.app/v1/downloads` with `response: "file"`; the Worker receives MP3 bytes directly. No API key is required. Its published anonymous limit is 10 calls per 10 minutes per source IP, videos up to 60 minutes, and availability is best-effort without an SLA. The optional `SAMPLECUT_API_KEY` can be used if Samplecut issues a key with its own limits.
+1. **Samplecut** — POST `https://api.samplecut.app/v1/downloads` with `response: "file"`; the Worker receives MP3 bytes directly. No API key is required. Its published anonymous limit is 10 calls per 10 minutes per source IP, videos up to 60 minutes, and availability is best-effort without an SLA. The optional `SAMPLECUT_API_KEY` can be used if Samplecut issues a key with its own limits.
+2. **Firecrawl** — POST `https://api.firecrawl.dev/v2/scrape` with `formats: ["audio"]`. The API returns a signed Google Cloud Storage MP3 URL. Audio extraction costs 5 credits per video page. Firecrawl documents audio extraction at 5 credits per page. Check the current plan balance and limits in the Firecrawl account before testing; the theoretical call count depends on the account's available credits.
 RapidAPI is intentionally deferred for a later update. It is not called by the Worker and requires no key or download-host configuration at this stage. Provider API contracts were checked against the current official Firecrawl and Samplecut documentation; that does not replace a live credentialed test from this Worker.
 
 If one extraction provider fails, the Worker tries the next. Only after audio bytes are obtained does it call Cloudflare Whisper once. The response reports `audioSource` and `providersTried`. If all sources fail, the Worker returns `ALL_AUDIO_PROVIDERS_FAILED` and does not pretend transcription succeeded.
