@@ -20,13 +20,11 @@
   root.innerHTML = "<button id='novita-auto-toggle' type='button' aria-expanded='false'>♪ Auto-sync lyrics</button>" +
     "<section id='novita-auto-panel' hidden>" +
     "<header><strong>Novita · Auto-sync Lyrics</strong><button id='novita-auto-close' type='button' aria-label='Close'>×</button></header>" +
-    "<p id='novita-auto-video'></p><label for='novita-auto-input'>Paste original lyrics</label>" +
-    "<textarea id='novita-auto-input' rows='7' placeholder='Paste one lyric line per row…'></textarea>" +
-    "<button id='novita-auto-transcribe' type='button'>Find audio and synchronize lyrics</button>" +
-    "<button id='novita-auto-retry' type='button' disabled>Retry synchronization</button>" +
-    "<p id='novita-auto-status' role='status'>The Worker will try Firecrawl and Samplecut, then send the audio to Cloudflare Whisper. Sign in and configure your Worker first.</p>" +
-    "<div id='novita-auto-preview'></div><details id='novita-auto-transcript' hidden><summary>Show Whisper transcript</summary><pre id='novita-auto-transcript-text'></pre></details>" +
-    "<div id='novita-auto-comparison'></div></section>";
+    "<p id='novita-auto-video'></p>" +
+    "<button id='novita-auto-transcribe' type='button'>Transcribe audio with Whisper</button>" +
+    "<button id='novita-auto-retry' type='button' disabled>Show Whisper lyrics again</button>" +
+    "<p id='novita-auto-status' role='status'>Samplecut audio will be sent to Cloudflare Whisper; Firecrawl is the fallback. Sign in and configure your Worker first.</p>" +
+    "<div id='novita-auto-preview'></div><details id='novita-auto-transcript' hidden><summary>Show full Whisper transcript</summary><pre id='novita-auto-transcript-text'></pre></details></section>";
   document.documentElement.appendChild(root);
 
   const $ = id => root.querySelector("#" + id);
@@ -47,129 +45,10 @@
     syncedVideoId = "";
     if (overlay) overlay.textContent = "";
     $("novita-auto-preview").replaceChildren();
-    $("novita-auto-comparison").replaceChildren();
     $("novita-auto-transcript").hidden = true;
     $("novita-auto-retry").disabled = true;
     lastTranscription = null;
   };
-
-  function makeNgrams(value) {
-    const chars = Array.from(value);
-    if (chars.length < 2) return new Set(chars);
-    const grams = new Set();
-    for (let i = 0; i < chars.length - 1; i++) grams.add(chars[i] + chars[i + 1]);
-    return grams;
-  }
-
-  const CJK_VARIANTS = {
-    "这":"這","个":"個","们":"們","为":"為","与":"與","发":"發","后":"後","里":"裡","云":"雲",
-    "风":"風","过":"過","还":"還","会":"會","来":"來","时":"時","间":"間","说":"說","让":"讓",
-    "爱":"愛","见":"見","现":"現","梦":"夢","记":"記","忆":"憶","开":"開","关":"關","听":"聽",
-    "写":"寫","声":"聲","乐":"樂","头":"頭","长":"長","东":"東","门":"門","问":"問","国":"國",
-    "学":"學","书":"書","车":"車","气":"氣","万":"萬","无":"無","对":"對","当":"當","从":"從",
-    "只":"隻","数":"數","话":"話","语":"語","欢":"歡","旧":"舊","该":"該","边":"邊","脸":"臉",
-    "远":"遠","亲":"親","尽":"盡","爱":"愛","伤":"傷","泪":"淚","忆":"憶","愿":"願","灯":"燈",
-    "静":"靜","听":"聽","断":"斷","续":"續","变":"變","声":"聲","梦":"夢","岁":"歲","尽":"盡",
-    "谁":"誰","为":"為","却":"卻","离":"離","别":"別","满":"滿","欢":"歡","过":"過","寻":"尋",
-    "尽":"盡","还":"還","应":"應","该":"該","将":"將","样":"樣","万":"萬","种":"種","体":"體",
-    "当":"當","点":"點","间":"間","见":"見","实":"實","现":"現","难":"難","惊":"驚","尽":"盡",
-    "蜿":"蜿","巷":"巷","场":"場"
-  };
-  const CJK_REVERSE = Object.fromEntries(Object.entries(CJK_VARIANTS).map(([a,b]) => [b,a]));
-  function matchChars(value) {
-    return Array.from(compact(value)).map(ch => CJK_VARIANTS[ch] || CJK_REVERSE[ch] || ch);
-  }
-
-  // Finds the best approximate occurrence of a lyric inside a longer Whisper chunk.
-  // The dynamic-programming start offsets let us recover the actual audio interval.
-  function bestSubstringMatch(needle, haystack) {
-    if (!needle.length || !haystack.length) return null;
-    let previous = new Array(haystack.length + 1).fill(0);
-    let previousStart = Array.from({ length: haystack.length + 1 }, (_, i) => i);
-    let best = { distance: needle.length, start: 0, end: 0 };
-    for (let i = 1; i <= needle.length; i++) {
-      const current = new Array(haystack.length + 1);
-      const currentStart = new Array(haystack.length + 1);
-      current[0] = i;
-      currentStart[0] = 0;
-      for (let j = 1; j <= haystack.length; j++) {
-        const cost = needle[i - 1] === haystack[j - 1] ? 0 : 1;
-        const choices = [
-          { value: previous[j] + 1, from: previousStart[j] },
-          { value: current[j - 1] + 1, from: currentStart[j - 1] },
-          { value: previous[j - 1] + cost, from: previousStart[j - 1] }
-        ];
-        let chosen = choices[0];
-        for (let k = 1; k < choices.length; k++) if (choices[k].value < chosen.value) chosen = choices[k];
-        current[j] = chosen.value;
-        currentStart[j] = chosen.from;
-      }
-      previous = current;
-      previousStart = currentStart;
-    }
-    for (let j = 1; j <= haystack.length; j++) {
-      if (previous[j] < best.distance) best = { distance: previous[j], start: previousStart[j], end: j };
-    }
-    return { ...best, score: Math.max(0, 1 - best.distance / needle.length) };
-  }
-
-  // Assign supplied lyric lines to Whisper's ordered time ranges without comparing words.
-  // Segment text length is used only as a rough timing-density estimate, never as a match test.
-  function alignLyrics(lyrics, segments) {
-    const usable = segments.filter(s =>
-      Number.isFinite(Number(s.start)) &&
-      Number.isFinite(Number(s.end)) &&
-      Number(s.end) > Number(s.start)
-    ).map(s => ({
-      start: Number(s.start),
-      end: Number(s.end),
-      weight: Math.max(1, Array.from(compact(String(s.text || ""))).length)
-    })).sort((a, b) => a.start - b.start);
-
-    if (!usable.length || !lyrics.length) {
-      return { aligned: [], comparison: lyrics.map(text => ({ text, match: null })), segmentCount: 0 };
-    }
-
-    const totalSegmentWeight = usable.reduce((sum, segment) => sum + segment.weight, 0);
-    const totalLyricWeight = lyrics.reduce((sum, line) =>
-      sum + Math.max(1, Array.from(compact(line)).length), 0);
-
-    function timeAtProgress(progress) {
-      const target = Math.max(0, Math.min(totalSegmentWeight, progress * totalSegmentWeight));
-      let consumed = 0;
-      for (const segment of usable) {
-        const next = consumed + segment.weight;
-        if (target <= next) {
-          const fraction = Math.max(0, Math.min(1, (target - consumed) / segment.weight));
-          return segment.start + (segment.end - segment.start) * fraction;
-        }
-        consumed = next;
-      }
-      return usable[usable.length - 1].end;
-    }
-
-    let consumedLyricWeight = 0;
-    const aligned = lyrics.map(text => {
-      const weight = Math.max(1, Array.from(compact(text)).length);
-      const startProgress = consumedLyricWeight / totalLyricWeight;
-      consumedLyricWeight += weight;
-      const endProgress = consumedLyricWeight / totalLyricWeight;
-      const start = timeAtProgress(startProgress);
-      const end = timeAtProgress(endProgress);
-      return {
-        text,
-        start,
-        end: Math.max(end, start + 0.25),
-        timingMethod: "ordered-whisper-segments"
-      };
-    });
-
-    return {
-      aligned,
-      comparison: aligned.map(match => ({ text: match.text, match, timingOnly: true })),
-      segmentCount: usable.length
-    };
-  }
 
   function ensureOverlay() {
     const player = document.querySelector(".html5-video-player");
@@ -205,60 +84,49 @@
     details.hidden = false;
   }
 
-  function renderComparison(rows) {
-    const container = $("novita-auto-comparison");
-    container.replaceChildren();
-    const heading = document.createElement("strong");
-    heading.textContent = "Lyrics comparison";
-    container.appendChild(heading);
-    for (const row of rows) {
-      const item = document.createElement("p");
-      const state = document.createElement("span");
-      state.textContent = row.match
-        ? "Timed · " + row.match.start.toFixed(1) + "s · "
-        : "No timing · ";
-      const lyric = document.createElement("span");
-      lyric.textContent = row.text;
-      item.append(state, lyric);
-      container.appendChild(item);
-    }
-  }
-
-  function applyAlignment() {
+  function displayWhisperLyrics() {
     if (!lastTranscription) return;
-    const lyrics = $("novita-auto-input").value.split(/\r?\n/).map(clean).filter(Boolean);
-    if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const data = lastTranscription;
-    const result = alignLyrics(lyrics, Array.isArray(data.segments) ? data.segments : []);
-    $("novita-auto-transcript").hidden = true;
-    $("novita-auto-comparison").replaceChildren();
-    if (!result.aligned.length) {
+    const videoId = getVideoId();
+    if (videoId !== data.videoId) return setStatus("The YouTube video changed while transcription was running. Try again.");
+    const segments = Array.isArray(data.segments) ? data.segments : [];
+    const lines = segments
+      .filter(segment =>
+        typeof segment.text === "string" &&
+        segment.text.trim() &&
+        Number.isFinite(Number(segment.start)) &&
+        Number.isFinite(Number(segment.end)) &&
+        Number(segment.end) > Number(segment.start)
+      )
+      .map(segment => ({
+        text: clean(segment.text),
+        start: Number(segment.start),
+        end: Number(segment.end),
+        timingMethod: "whisper-native"
+      }));
+    if (!lines.length) {
       syncedLines = [];
       syncedVideoId = "";
       if (overlay) overlay.textContent = "";
       $("novita-auto-preview").replaceChildren();
-      setStatus("No reliable timestamps were found for these original lyric lines. No timestamps were invented. Edit the lyrics and retry without transcribing again.");
+      setStatus("Whisper returned a transcript but no timestamped segments. Lyrics cannot be synchronized without Whisper timestamps.");
       return;
     }
-    const videoId = getVideoId();
-    if (videoId !== data.videoId) return setStatus("The YouTube video changed while transcription was running. Try again.");
-    syncedLines = result.aligned;
+    syncedLines = lines;
     syncedVideoId = videoId;
     ensureOverlay();
-    renderPreview(result.aligned);
-    setStatus("Assigned Whisper-based timing to " + result.aligned.length + " of " + lyrics.length + " original lyric lines. Text matching is not required; only your supplied lyrics are displayed (audio source: " + (data.audioSource || "unknown") + "). Play the video.");
+    renderPreview(lines);
+    setStatus("Displaying " + lines.length + " lines transcribed by Whisper with Whisper's original timestamps (audio source: " + (data.audioSource || "unknown") + "). Play the video.");
     if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
   }
 
   async function transcribe() {
     const videoId = getVideoId();
-    const lyrics = $("novita-auto-input").value.split(/\r?\n/).map(clean).filter(Boolean);
     if (!videoId) return setStatus("No YouTube video is detected.");
-    if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const button = $("novita-auto-transcribe");
     button.disabled = true;
     $("novita-auto-retry").disabled = true;
-    setStatus("Trying Firecrawl first, then Samplecut if needed. The selected audio will be sent to Cloudflare Whisper…");
+    setStatus("Trying Samplecut first, then Firecrawl if needed. The selected audio will be sent to Cloudflare Whisper…");
     try {
       const result = await chrome.runtime.sendMessage({
         type: "novita:autosync-transcribe",
@@ -272,7 +140,7 @@
       lastTranscription = result.data;
       $("novita-auto-transcript").hidden = true;
       $("novita-auto-retry").disabled = false;
-      applyAlignment();
+      displayWhisperLyrics();
     } catch (error) {
       setStatus((error.message || "Auto-sync could not start.") + (Array.isArray(error.providersTried) && error.providersTried.length ? " Details: " + error.providersTried.join(" · ") : ""));
     } finally {
@@ -306,7 +174,7 @@
     $("novita-auto-toggle").setAttribute("aria-expanded", "false");
   });
   $("novita-auto-transcribe").addEventListener("click", transcribe);
-  $("novita-auto-retry").addEventListener("click", applyAlignment);
+  $("novita-auto-retry").addEventListener("click", displayWhisperLyrics);
   document.addEventListener("yt-navigate-finish", updateVideo);
   window.addEventListener("popstate", updateVideo);
   document.addEventListener("timeupdate", updateOverlay, true);
