@@ -18,7 +18,7 @@ The extension detects the open YouTube video and accepts pasted original lyrics.
 
 **Important limitation:** Whisper requires audio bytes. A YouTube watch URL is not a direct audio file, and this Worker does not extract audio from arbitrary YouTube videos. Do not add undocumented scraping, stream extraction, proxying, or protection bypasses. YouTube's official caption-download API requires permission to edit the video's captions and is not a solution for arbitrary public videos.
 
-The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route. It sends the detected 11-character video ID to an administrator-configured resolver (`AUDIO_RESOLVER_URL`), authenticates with `AUDIO_RESOLVER_TOKEN`, expects JSON `{ "audioUrl": "https://..." }`, validates that URL against `AUDIO_SOURCE_HOSTS`, fetches the audio, and sends the bytes to Cloudflare Whisper. The resolver must be a provider you are authorized to use for this purpose and must return a direct audio URL; this project does not include or endorse a YouTube scraper or undocumented extractor. No provider is selected or configured yet, so the new route will return a clear unavailable error until an eligible provider and its credentials are supplied. The extension then matches Whisper's timestamped segments against the pasted lyric lines and displays only sufficiently confident matches; it does not invent timestamps. No CC capture, microphone, tab capture, or user audio upload is used.
+The Worker exposes an authenticated `POST /v1/transcriptions/youtube` route. It now tries configured providers automatically in this order: (1) administrator-configured direct-audio resolver (`AUDIO_RESOLVER_URL` + `AUDIO_RESOLVER_TOKEN`) followed by Cloudflare Whisper; (2) Tornado API audio-only delivery (`TORNADO_API_KEY`) followed by Cloudflare Whisper; (3) Wordcab YouTube URL transcription (`WORDCAB_API_KEY`); and (4) Wyzie URL transcription (`WYZIE_API_KEY`). The first successful provider supplies timed segments for lyric matching. The Tornado adapter polls its job and fetches the delivered audio from a host listed in `AUDIO_SOURCE_HOSTS`. Wordcab and Wyzie return timed transcripts directly and are not audio-byte sources for Cloudflare Whisper. Provider keys are server-side secrets only. No provider is preconfigured; the route reports which configured providers failed or that none are configured. Use third-party processing only for content you own, have licensed, or are otherwise authorized to process; public visibility alone does not grant reuse rights. Tornado bills by delivered volume; Wyzie URL transcription is a Pro feature charged at 85 requests per started minute (check its current dashboard balance and terms before enabling); Wordcab pricing depends on its account plan. The extension matches timed segments against pasted lyrics and does not invent timestamps. No CC capture, microphone, tab capture, or user audio upload is used.
 
 ## Setup
 1. Create D1 and replace `database_id` in `wrangler.toml`.
@@ -27,8 +27,10 @@ The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route.
 4. Verify sender domain with Resend and set `FROM_EMAIL` to that sender.
 5. Set `ALLOWED_ORIGINS` to exact production extension origins.
 6. Set `AUDIO_SOURCE_HOSTS` to exact trusted hostnames serving authorized audio files.
-7. Set the resolver credential with `npx wrangler secret put AUDIO_RESOLVER_TOKEN`.
-8. Configure Workers AI binding and deploy with `npx wrangler deploy`.
+7. Set `AUDIO_RESOLVER_TOKEN` only if using a direct-audio resolver.
+8. Optional provider secrets (only add providers you have approved and configured): `npx wrangler secret put TORNADO_API_KEY`, `npx wrangler secret put WORDCAB_API_KEY`, and `npx wrangler secret put WYZIE_API_KEY`.
+9. For Tornado, configure its delivery destination (prefer your own Cloudflare R2 bucket) and add the resulting public host name to `AUDIO_SOURCE_HOSTS`. Do not put API keys in `wrangler.toml` or extension files.
+10. Configure Workers AI binding and deploy with `npx wrangler deploy`.
 
 ## API
 - POST `/v1/auth/request-code`: email
@@ -39,6 +41,8 @@ The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route.
 - POST `/v1/auth/logout`: bearer token
 
 ## Not yet complete
-- Selecting, licensing, and configuring an authorized audio-source provider/resolver for YouTube video IDs.
-- End-to-end provider testing and Worker deployment.
+- Adding provider credentials, an authorized Tornado storage destination, and approved delivery hostnames; no third-party key is included in this repository.
+- End-to-end testing against videos the operator is authorized to process, including long videos and restricted/region-blocked cases.
+- Increasing the current 10 MB direct-audio limit or adding safe audio chunking for long videos; long media may currently fail the Whisper path.
+- Wordcab/Wyzie polling is bounded by the Worker request duration; unusually long jobs may need a durable job queue and a separate poll endpoint.
 - Global AI budget guard, measured rate limits, and production abuse controls.
