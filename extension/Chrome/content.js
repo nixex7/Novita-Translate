@@ -130,12 +130,50 @@
           start: Number(segment.start),
           end: Number(segment.end),
           text: String(segment.text || '').trim(),
-          translatedText: String(segment.translatedText || '').trim()
+          translatedText: '',
+          translationError: ''
         }))
         .filter(segment => Number.isFinite(segment.start) && Number.isFinite(segment.end)
           && segment.end > segment.start && segment.text);
 
-      status.textContent = 'Cloudflare Whisper · ' + result.audioSource + ' · ' + usableSegments.length + ' timestamped segments · ' + result.engine;
+      // Detect the transcription language before sending anything to MyMemory.
+      // MyMemory does not support "auto" as a source language; treating it as
+      // English caused Chinese/Japanese captions to be returned unchanged.
+      let transcriptionSourceLanguage = sourceLanguage || 'auto';
+      if (transcriptionSourceLanguage === 'auto' && usableSegments.length) {
+        const sample = usableSegments.slice(0, 12).map(segment => segment.text).join(' ');
+        try { transcriptionSourceLanguage = await detectSource(sample); }
+        catch { transcriptionSourceLanguage = inferLyricLanguageFromText(sample) || 'auto'; }
+      }
+      if (engine === 'mymemory' && transcriptionSourceLanguage === 'auto' && usableSegments.length) {
+        throw new Error('Whisper transcribed the video, but the source language could not be detected. Choose the original language in Novita Translate settings, then run YouTube Transcription again.');
+      }
+
+      if (usableSegments.length) {
+        status.textContent = 'Transcription complete · detecting language and translating ' + usableSegments.length + ' segments with ' + engine + '…';
+        let cursor = 0;
+        async function translateBatch() {
+          while (cursor < usableSegments.length) {
+            const index = cursor++;
+            const segment = usableSegments[index];
+            try {
+              const translated = await chrome.runtime.sendMessage({
+                type: 'YTST_TRANSLATE',
+                payload: { text: segment.text, engine, sourceLanguage: transcriptionSourceLanguage, targetLanguage: 'en' }
+              });
+              if (!translated?.ok || !translated.translation) throw new Error(translated?.error || 'No translation returned.');
+              segment.translatedText = translated.translation;
+            } catch (error) {
+              segment.translationError = error?.message || 'Translation failed.';
+            }
+          }
+        }
+        await Promise.all(Array.from({length: Math.min(3, usableSegments.length)}, translateBatch));
+      }
+      const translationFailures = usableSegments.filter(segment => !segment.translatedText).length;
+      status.textContent = 'Cloudflare Whisper · ' + result.audioSource + ' · ' + usableSegments.length + ' timestamped segments · ' + result.engine
+        + (usableSegments.length ? ' · source: ' + transcriptionSourceLanguage : '')
+        + (translationFailures ? ' · ' + translationFailures + ' translation(s) failed; original text is retained.' : ' · all segments translated to English');
       if (usableSegments.length) {
         timedTrack = usableSegments;
         timedTrackIndex = -1;
