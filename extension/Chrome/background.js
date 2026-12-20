@@ -13,7 +13,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       chrome.storage.sync.get({ novitaApiBase: "" }),
       chrome.storage.local.get({ novitaAuthToken: "" })
     ]);
-    const base = String(settings.novitaApiBase || "").trim().replace(/\\/$/, "");
+    const base = String(settings.novitaApiBase || "").trim().replace(/\/$/, "");
     const token = String(local.novitaAuthToken || "");
     if (!base) throw new Error("Enter your deployed Cloudflare Worker URL in the extension settings.");
     if (!token) throw new Error("Sign in with your verified email in the extension settings first.");
