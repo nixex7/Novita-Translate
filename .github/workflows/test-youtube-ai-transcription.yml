@@ -1,0 +1,69 @@
+name: Build YouTube AI Transcription (Chrome and Edge)
+
+on:
+  push:
+    branches:
+      - feature/youtube-ai-transcription
+    paths:
+      - "backend/cloudflare-auth/**"
+      - "extension/Chrome/**"
+      - ".github/workflows/test-youtube-ai-transcription.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "backend/cloudflare-auth/**"
+      - "extension/Chrome/**"
+      - ".github/workflows/test-youtube-ai-transcription.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run backend transcription tests
+        working-directory: backend/cloudflare-auth
+        run: npm test
+      - name: Build Chrome and Edge packages
+        run: |
+          set -euo pipefail
+          mkdir -p dist/Chrome dist/Edge
+          cp -R extension/Chrome/. dist/Chrome/
+          cp -R extension/Chrome/. dist/Edge/
+          test "$(find dist/Chrome -name manifest.json | wc -l)" -eq 1
+          test "$(find dist/Edge -name manifest.json | wc -l)" -eq 1
+          node -e "const fs=require('fs'); for (const b of ['Chrome','Edge']) { const p='dist/'+b+'/manifest.json'; const m=JSON.parse(fs.readFileSync(p)); if(m.version!=='1.8.6') throw new Error(b+' manifest version mismatch: '+m.version); if(m.permissions.includes('tabCapture')) throw new Error('Unexpected tabCapture permission'); }"
+          (cd dist/Chrome && zip -qr ../../Novita-Translate-Chrome-YouTube-AI-Transcription.zip .)
+          (cd dist/Edge && zip -qr ../../Novita-Translate-Edge-YouTube-AI-Transcription.zip .)
+          zip -qr Novita-Translate-YouTube-AI-Transcription-Backend.zip backend/cloudflare-auth
+      - name: Verify ZIP packages
+        run: |
+          python - <<'PY'
+          import zipfile
+          for name in [
+              "Novita-Translate-Chrome-YouTube-AI-Transcription.zip",
+              "Novita-Translate-Edge-YouTube-AI-Transcription.zip",
+              "Novita-Translate-YouTube-AI-Transcription-Backend.zip",
+          ]:
+              with zipfile.ZipFile(name) as archive:
+                  bad = archive.testzip()
+                  if bad:
+                      raise SystemExit(f"{name}: corrupt entry {bad}")
+                  print(f"{name}: OK ({len(archive.namelist())} files)")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-youtube-ai-transcription-chrome-edge
+          path: |
+            Novita-Translate-Chrome-YouTube-AI-Transcription.zip
+            Novita-Translate-Edge-YouTube-AI-Transcription.zip
+            Novita-Translate-YouTube-AI-Transcription-Backend.zip
+          if-no-files-found: error
+          retention-days: 90
