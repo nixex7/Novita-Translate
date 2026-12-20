@@ -129,7 +129,7 @@
       syncedVideoId = videoId;
       ensureOverlay();
       renderPreview(matches);
-      setStatus("Matched " + matches.length + " of " + lyrics.length + " lyric lines. Play the video to see synchronization.");
+      setStatus("Matched " + matches.length + " of " + lyrics.length + " lyric lines using " + (data.provider || data.model || "the available provider") + ". Play the video to see synchronization.");
       if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
     } catch (error) {
       setStatus(error.message || "Auto-sync could not start.");
