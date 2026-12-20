@@ -1,40 +1,73 @@
 # Novita Translate
 
-Novita Translate is a browser extension project for translating YouTube lyrics and subtitles. The project targets Google Chrome, Microsoft Edge (Chromium), and Mozilla Firefox.
+Novita Translate is a browser extension for translating YouTube subtitles and lyrics, finding lyrics independently, and creating timestamped transcripts from YouTube videos. The project provides packages for Google Chrome, Microsoft Edge (Chromium), and Mozilla Firefox.
 
-## Current version
+## Version status
 
-**Latest published release: [v1.8.6](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.6)**
+- **Latest published release:** [v1.8.7](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.7)
+- **Release packages:** Chrome, Edge, and Firefox.
+- **Source code and development:** See the [GitHub repository](https://github.com/nixex7/Novita-Translate).
 
-The published v1.8.6 release includes corrected browser packages for Chrome, Edge, and Firefox. The packages include the following lyric-search fixes:
+## Main features
 
-- **LRCLIB artist matching:** compares candidates against the video artist and recognized artist aliases, including alternate/parenthetical names and channel-derived names. This is intended to prevent a same-title result by an unrelated artist from being selected.
-- **Timestamped lyrics in YouTube descriptions:** **Find lyrics independently** checks the current video's description for lyric lines with explicit timestamps and preserves those timestamps when displaying synchronized lyrics.
-- **Real timestamps only:** the description parser uses timestamps actually present in the text; it does not invent synchronization times for untimed lyrics.
+### YouTube subtitles and translation
 
-These changes are limited to independent lyric discovery and LRCLIB candidate selection. They do not add translation engines or change the translation-provider lineup.
+- Translate available YouTube caption tracks into the selected target language.
+- Keep the original caption text available alongside the translation.
+- Select the translation engine in Novita settings.
+- Preserve existing subtitle and timed-lyrics behavior when adding features.
 
-### Downloads — published v1.8.6
+### Find lyrics independently
 
-- [Google Chrome — corrected v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Chrome-v1.8.6-corrected.1.zip)
-- [Microsoft Edge — corrected v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Edge-v1.8.6-corrected.zip)
-- [Mozilla Firefox — corrected v1.8.6](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.6/Novita-Translate-Firefox-v1.8.6-corrected.zip)
+- Search for lyrics independently of YouTube caption tracks.
+- Keep lyric discovery separate from the translation-engine selector.
+- Preserve artist-aware matching and timestamped lyric results.
+- When the YouTube description contains explicit lyric timestamps, use those timestamps as provided. Do not invent synchronization times for untimed text.
 
-## Previous release
+### YouTube Transcription with Whisper
 
-[Novita Translate v1.8.5](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.5)
+The **YouTube Transcription** button provides a separate transcription workflow:
+
+1. Open a YouTube video and select **YouTube Transcription**.
+2. Novita first attempts to obtain the video's audio through Samplecut. Samplecut does not require the user to supply an API key.
+3. If the primary extraction route fails, the configured optional Firecrawl fallback can be used.
+4. The audio is sent to the Novita Cloudflare Worker, which uses Cloudflare Workers AI with `@cf/openai/whisper-large-v3-turbo`.
+5. Whisper returns the transcript and timestamped segments when available.
+6. Novita detects the source language and translates the segments using the currently selected translation engine.
+7. The original transcript and translated segments remain available in the video transcription panel.
+
+This workflow is separate from ordinary subtitle translation and **Find lyrics independently**. It does not require a user login, email verification, credits, a database, microphone capture, or manual audio upload.
+
+The transcription service is configured for the project deployment at:
+
+`https://novita-translate-whisper.xacknarog.workers.dev`
+
+The Cloudflare Worker requires its Workers AI binding named `AI`. Firecrawl is optional and only needs a `FIRECRAWL_API_KEY` secret when that fallback is enabled. Do not put private API keys in the extension source or README.
+
+### Compact video controls
+
+The YouTube video overlay provides four main actions:
+
+- **Start translation**
+- **Find lyrics independently**
+- **Search Lyrics on Google**
+- **YouTube Transcription**
+
+A compact **🎵︎ music-note control** collapses or restores the four main action buttons, reducing the overlay over the video. The note is intentionally larger for easier access and changes color every 30 seconds, cycling through several colors. The toggle remains a symbol-only control rather than displaying a text label.
+
+The compact control respects the system's reduced-motion preference.
 
 ## Translation engines
 
-The selected engine lineup for the project is:
+The selected translation-engine lineup is:
 
-1. **MyMemory** — primary and default translation provider; intended to work without a user-supplied API key.
+1. **MyMemory** — primary and default provider; intended to work without a user-supplied API key.
 2. **Google Translate** — general-purpose alternative.
 3. **Mozhi** — additional alternative, using a public instance where available.
 
 Public translation services can change availability, impose limits, or become temporarily unreachable. Mozhi availability depends on the public instance being used; do not assume every instance is online or offers identical service.
 
-The following previously considered providers are not part of the selected lineup: Tencent TranSmart, Yandex, DeepSeek, Groq, Gemini, OpenRouter, Apertium, Lingva Translate, and LibreTranslate.
+The following previously considered providers are not part of the selected translation lineup: Tencent TranSmart, Yandex, DeepSeek, Groq, Gemini, OpenRouter, Apertium, Lingva Translate, and LibreTranslate. Gemini, where configured as an optional lyric-discovery source, is not a translation engine.
 
 ## Browser support
 
@@ -47,32 +80,48 @@ The following previously considered providers are not part of the selected lineu
 
 Keep the supported browser packages aligned in features wherever browser APIs allow. Browser-specific differences should be handled with small compatibility layers where practical.
 
+## Installation
+
+1. Open the [v1.8.7 GitHub Release](https://github.com/nixex7/Novita-Translate/releases/tag/v1.8.7).
+2. Download the ZIP package for your browser:
+   - [Chrome package](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.7/Novita-Translate-Chrome-v1.8.7-whisper.zip)
+   - [Edge package](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.7/Novita-Translate-Edge-v1.8.7-whisper.zip)
+   - [Firefox package](https://github.com/nixex7/Novita-Translate/releases/download/v1.8.7/Novita-Translate-Firefox-v1.8.7-whisper.zip)
+3. Extract the ZIP file into a folder.
+4. Open your browser's extension management page.
+5. Enable developer mode if required.
+6. Load the extracted extension folder using the browser's unpacked-extension option.
+
+For detailed instructions, see [docs/INSTALL.md](docs/INSTALL.md).
+
 ## Project functionality and preservation rules
 
 - Preserve existing lyric search and translation behavior when making changes.
-- Keep subtitle and timed-lyrics handling intact.
-- Keep **Find lyrics independently** separate from YouTube caption-track discovery.
-- When explicit timestamped lyrics are present in the YouTube video description, preserve those timestamps; do not fabricate timing for plain, untimed text.
-- LRCLIB matches must account for the actual video artist and recognized artist aliases rather than relying on a title-only match.
+- Keep **Find lyrics independently** separate from YouTube caption-track discovery and from the translation-engine selector.
+- Keep YouTube Transcription as a separate action.
+- Preserve timestamps returned by Whisper or explicitly present in source lyrics; never fabricate timestamps.
+- LRCLIB matching must account for the actual video artist and recognized artist aliases rather than relying on a title-only match.
 - OCR was intentionally removed and must not be reintroduced unless explicitly requested.
-- The obsolete “Align original lyric” feature and its manual audio-capture controls must remain removed.
-- Do not remove working features as part of provider or browser-compatibility updates.
-
-## Repository layout
-
-- `docs/INSTALL.md` — desktop installation instructions.
-- `docs/COMPATIBILITY.md` — browser and Android compatibility notes.
-- `docs/RELEASES.md` — release packaging checklist.
-
-**Source-code status:** The repository's default branch currently contains project documentation and release-package files rather than the complete extension source tree. The corrected v1.8.6 browser packages are attached to the published GitHub release. The source archive is also available from the release page when provided as an asset.
+- The obsolete **Align original lyric** feature and its manual audio-capture controls must remain removed.
+- Do not add microphone capture or manual audio-upload routes.
+- Do not remove working features as part of provider, transcription, or browser-compatibility updates.
 
 ## Development and release checklist
 
-1. Preserve the existing extension functionality before changing translation providers.
+1. Preserve existing extension functionality before changing translation providers.
 2. Use MyMemory as the default provider, with Google Translate and Mozhi as alternatives.
-3. Test each provider against its actual service endpoint; do not describe a provider as working based only on syntax checks.
-4. Validate Chrome, Edge, and Firefox packages separately.
-5. Test LRCLIB against same-title songs by different artists, including Japanese artist/title metadata and recognized aliases.
-6. Test description-based lyric extraction with timestamped and untimed examples; never invent timestamps.
-7. Confirm that the release archives match the source being published.
-8. Include the versioned source alongside future releases so users can inspect, build, and contribute to the project.
+3. Confirm the four main video actions are available and the 🎵︎ control collapses/restores them.
+4. Verify the music-note color changes on its 30-second cycle and remains usable with reduced-motion settings.
+5. Confirm the Whisper panel remains accessible when the four main controls are hidden.
+6. Test transcription against real YouTube videos and confirm both original and translated segment text.
+7. Test each translation provider against its actual service endpoint; do not describe a provider as working based only on syntax checks.
+8. Validate Chrome, Edge, and Firefox packages separately.
+9. Test LRCLIB against same-title songs by different artists, including Japanese artist/title metadata and recognized aliases.
+10. Test description-based lyric extraction with timestamped and untimed examples; never invent timestamps.
+11. Confirm release archives match the source being published.
+
+## Documentation
+
+- [Installation guide](docs/INSTALL.md)
+- [Browser compatibility](docs/COMPATIBILITY.md)
+- [Release packaging checklist](docs/RELEASES.md)
