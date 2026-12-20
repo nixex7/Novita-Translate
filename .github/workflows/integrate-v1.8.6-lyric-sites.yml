@@ -1,0 +1,100 @@
+name: Integrate Novita Translate v1.8.6 lyric sources
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download tested v1.8.6 corrected artifact
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: 50648274428
+          name: novita-translate-v1.8.6-corrected-packages
+          path: input-artifact
+
+      - name: Patch lyric source lists and package permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          python3 - <<'PY'
+          import glob, json, os, re, zipfile
+          source = glob.glob('input-artifact/downloads/*Chrome*.zip')[0]
+          browser_zips = {
+              'Chrome': source,
+              'Edge': glob.glob('input-artifact/downloads/*Edge*.zip')[0],
+              'Firefox': glob.glob('input-artifact/downloads/*Firefox*.zip')[0],
+          }
+          additions = [
+              ('LyricsAsia', 'lyricsasia.com'),
+              ('K-pop Rocks', 'k-pop.rocks'),
+              ('Seoul.fm', 'seoul.fm'),
+              ('PetitLyrics', 'petitlyrics.com'),
+              ('KashiHaus', 'kashihaus.blogspot.com'),
+              ('Robot and Lyrics', 'robotandlyrics.com'),
+              ('Lequmiao', 'lequmiao.com'),
+              ('Lequhou', 'lequhou.com'),
+              ('Lequzhao', 'lequzhao.com'),
+              ('newssq.cn', 'newssq.cn'),
+              ('Jatosi Lyrics', 'jatosi.github.io'),
+              ('Musica.com', 'musica.com'),
+              ('Allmusic.es', 'allmusic.es'),
+          ]
+          for browser, archive in browser_zips.items():
+              work = os.path.join('output', browser)
+              os.makedirs(work, exist_ok=True)
+              with zipfile.ZipFile(archive) as z:
+                  z.extractall(work)
+              manifests = glob.glob(work + '/**/manifest.json', recursive=True)
+              backgrounds = glob.glob(work + '/**/background.js', recursive=True)
+              if len(manifests) != 1 or len(backgrounds) != 1:
+                  raise SystemExit(f'{browser}: expected one manifest and background.js; found {len(manifests)} and {len(backgrounds)}')
+              manifest_path, bg_path = manifests[0], backgrounds[0]
+              with open(manifest_path, encoding='utf-8') as f: manifest = json.load(f)
+              permissions = manifest.setdefault('host_permissions', [])
+              with open(bg_path, encoding='utf-8') as f: bg = f.read()
+              match = re.search(r'const\s+LYRIC_SITES\s*=\s*\[(.*?)\];', bg, re.S)
+              if not match: raise SystemExit(f'{browser}: LYRIC_SITES array not found')
+              existing = match.group(1)
+              new_entries = []
+              for name, domain in additions:
+                  if domain not in existing:
+                      new_entries.append("  { name: " + json.dumps(name) + ", domain: " + json.dumps(domain) + " }")
+                  host = 'https://' + domain + '/*'
+                  if host not in permissions: permissions.append(host)
+              if new_entries:
+                  replacement = match.group(1).rstrip() + ',\n' + ',\n'.join(new_entries) + '\n'
+                  bg = bg[:match.start(1)] + replacement + bg[match.end(1):]
+              with open(bg_path, 'w', encoding='utf-8') as f: f.write(bg)
+              with open(manifest_path, 'w', encoding='utf-8') as f: json.dump(manifest, f, ensure_ascii=False, indent=2); f.write('\n')
+              out = os.path.join('output', f'Novita-Translate-{browser}-v1.8.6-lyric-sources.zip')
+              with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+                  for root, _, files in os.walk(work):
+                      for file in files:
+                          path = os.path.join(root, file)
+                          z.write(path, os.path.relpath(path, work))
+              print(f'Built {out}')
+          PY
+
+      - name: Verify all packages
+        run: |
+          set -euo pipefail
+          for z in output/*.zip; do
+            unzip -t "$z"
+            unzip -p "$z" manifest.json | python3 -c 'import json,sys; m=json.load(sys.stdin); assert m["version"].startswith("1.8."); print(m["name"], m["version"])'
+          done
+
+      - name: Upload integrated browser packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-v1.8.6-lyric-sources
+          path: output/*.zip
+          retention-days: 90
