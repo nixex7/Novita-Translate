@@ -107,21 +107,16 @@
     button.disabled = true;
     setStatus("Trying Firecrawl first, then Samplecut if needed. The selected audio will be sent to Cloudflare Whisper…");
     try {
-      const [settings, local] = await Promise.all([
-        chrome.storage.sync.get({ novitaApiBase: "" }),
-        chrome.storage.local.get({ novitaAuthToken: "" })
-      ]);
-      const base = String(settings.novitaApiBase || "").trim().replace(/\/$/, "");
-      const token = String(local.novitaAuthToken || "");
-      if (!base) throw new Error("Enter your deployed Cloudflare Worker URL in the extension settings.");
-      if (!token) throw new Error("Sign in with your verified email in the extension settings first.");
-      const response = await fetch(base + "/v1/transcriptions/youtube", {
-        method: "POST",
-        headers: { "content-type": "application/json", "authorization": "Bearer " + token },
-        body: JSON.stringify({ videoId })
+      const result = await chrome.runtime.sendMessage({
+        type: "novita:autosync-transcribe",
+        videoId
       });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) { const failure = new Error(data.error || "Transcription request failed (" + response.status + ")."); failure.providersTried = data.providersTried; throw failure; }
+      if (!result?.ok) {
+        const failure = new Error(result?.error || "Auto-sync request failed.");
+        failure.providersTried = result?.providersTried;
+        throw failure;
+      }
+      const data = result.data;
       const matches = alignLyrics(lyrics, Array.isArray(data.segments) ? data.segments : []);
       if (!matches.length) throw new Error("Whisper transcribed the audio, but could not confidently match the pasted lyric lines. No timestamps were invented.");
       if (getVideoId() !== videoId) throw new Error("The YouTube video changed while transcription was running. Try again.");
