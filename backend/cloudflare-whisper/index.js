@@ -1,0 +1,228 @@
+const MODEL = '@cf/openai/whisper-large-v3-turbo';
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+const AUDIO_TYPES = new Set([
+  'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/m4a', 'audio/wav',
+  'audio/x-wav', 'audio/webm', 'audio/ogg', 'audio/flac'
+]);
+const recentRequests = new Map();
+const okOrigin = origin =>
+  /^chrome-extension:\/\/[a-p]{32}$/.test(origin) ||
+  /^moz-extension:\/\/[0-9a-f-]{36}$/.test(origin);
+const json = (data, status, origin) => new Response(JSON.stringify(data), {
+  status,
+  headers: {
+    'content-type': 'application/json',
+    'access-control-allow-origin': origin,
+    'access-control-allow-methods': 'POST,OPTIONS',
+    'access-control-allow-headers': 'content-type',
+    'vary': 'Origin'
+  }
+});
+const validVideoId = id => /^[A-Za-z0-9_-]{11}$/.test(id);
+const youtubeUrl = id => 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
+
+function checkBestEffortLimit(request, videoId) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const now = Date.now();
+  for (const [key, timestamps] of recentRequests) {
+    const fresh = timestamps.filter(time => now - time < 60 * 60 * 1000);
+    if (fresh.length) recentRequests.set(key, fresh);
+    else recentRequests.delete(key);
+  }
+  const history = recentRequests.get(ip) || [];
+  if (history.filter(time => now - time < 60 * 60 * 1000).length >= 5) return false;
+  const videoKey = ip + ':' + videoId;
+  const videoHistory = recentRequests.get(videoKey) || [];
+  if (videoHistory.some(time => now - time < 10 * 60 * 1000)) return false;
+  recentRequests.set(ip, [...history, now]);
+  recentRequests.set(videoKey, [...videoHistory, now]);
+  return true;
+}
+
+async function readAudio(response, provider) {
+  if (!response.ok) throw new Error(provider + ' HTTP ' + response.status);
+  const mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+  if (!AUDIO_TYPES.has(mime)) throw new Error(provider + ' did not return an audio file.');
+  if (!response.body) throw new Error(provider + ' returned an empty response.');
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > MAX_AUDIO_BYTES) {
+        await reader.cancel();
+        throw new Error('Audio exceeds the 10 MB limit.');
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const audio = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    audio.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return audio;
+}
+
+async function samplecut(videoId, env) {
+  const headers = {
+    'content-type': 'application/json',
+    accept: 'audio/mpeg,audio/wav,application/json',
+    'x-client-name': 'Novita-Translate'
+  };
+  if (env.SAMPLECUT_API_KEY) headers.authorization = 'Bearer ' + env.SAMPLECUT_API_KEY;
+  const response = await fetch('https://api.samplecut.app/v1/downloads', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ url: youtubeUrl(videoId), format: 'mp3', response: 'file' }),
+    signal: AbortSignal.timeout(210000)
+  });
+  return readAudio(response, 'Samplecut');
+}
+
+function hostAllowed(host, configured) {
+  const entries = String(configured || 'storage.googleapis.com,storage.cloud.google.com')
+    .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  return entries.some(entry => host === entry || (entry.startsWith('*.') && host.endsWith(entry.slice(1))));
+}
+
+async function fetchFirecrawlAudio(rawUrl, env) {
+  let url = new URL(rawUrl);
+  if (url.protocol !== 'https:' || !hostAllowed(url.hostname, env.AUDIO_SOURCE_HOSTS)) {
+    throw new Error('Firecrawl returned an audio URL on an unapproved host.');
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await fetch(url, {
+      redirect: 'manual',
+      headers: { accept: 'audio/*' },
+      signal: AbortSignal.timeout(60000)
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get('location');
+      if (!location || attempt === 2) throw new Error('Audio redirect limit reached.');
+      url = new URL(location, url);
+      if (url.protocol !== 'https:' || !hostAllowed(url.hostname, env.AUDIO_SOURCE_HOSTS)) {
+        throw new Error('Audio redirect host is not approved.');
+      }
+      continue;
+    }
+    return readAudio(response, 'Firecrawl');
+  }
+  throw new Error('Firecrawl audio was unavailable.');
+}
+
+async function firecrawl(videoId, env) {
+  if (!env.FIRECRAWL_API_KEY) throw new Error('Firecrawl fallback is not configured (optional API key).');
+  const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + env.FIRECRAWL_API_KEY,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({ url: youtubeUrl(videoId), formats: ['audio'] }),
+    signal: AbortSignal.timeout(210000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.success === false) {
+    throw new Error(data.error || data.message || 'Firecrawl HTTP ' + response.status);
+  }
+  const audioUrl = data?.data?.audio || data?.audio;
+  if (typeof audioUrl !== 'string') throw new Error('Firecrawl returned no audio URL.');
+  return fetchFirecrawlAudio(audioUrl, env);
+}
+
+function toBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get('Origin') || '';
+    const allowedOrigin = okOrigin(origin) ? origin : 'null';
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'access-control-allow-origin': allowedOrigin,
+          'access-control-allow-methods': 'POST,OPTIONS',
+          'access-control-allow-headers': 'content-type',
+          'access-control-max-age': '86400',
+          vary: 'Origin'
+        }
+      });
+    }
+    if (!okOrigin(origin)) return json({ error: 'Extension origin not allowed.' }, 403, allowedOrigin);
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/v1/transcribe/youtube') {
+      return json({ error: 'Not found.' }, 404, allowedOrigin);
+    }
+    if (!env.AI) return json({ error: 'Cloudflare Workers AI binding is not configured.' }, 503, allowedOrigin);
+
+    let body;
+    try {
+      const raw = await request.text();
+      if (raw.length > 4096) throw new Error('Request too large.');
+      body = JSON.parse(raw);
+    } catch {
+      return json({ error: 'Invalid request body.' }, 400, allowedOrigin);
+    }
+    const videoId = String(body.videoId || '').trim();
+    if (!validVideoId(videoId)) return json({ error: 'Invalid YouTube video ID.' }, 400, allowedOrigin);
+    if (!checkBestEffortLimit(request, videoId)) {
+      return json({ error: 'Usage limit reached. Please try again later.' }, 429, allowedOrigin);
+    }
+
+    let audio;
+    let audioSource = '';
+    const providersTried = [];
+    for (const [name, provider] of [
+      ['Samplecut', () => samplecut(videoId, env)],
+      ['Firecrawl', () => firecrawl(videoId, env)]
+    ]) {
+      try {
+        audio = await provider();
+        audioSource = name;
+        break;
+      } catch (error) {
+        providersTried.push(name + ': ' + (error?.message || 'Unavailable'));
+      }
+    }
+    if (!audio) {
+      return json({
+        error: 'Audio extraction failed. Samplecut was tried first; Firecrawl is an optional fallback.',
+        providersTried
+      }, 422, allowedOrigin);
+    }
+
+    try {
+      const result = await env.AI.run(MODEL, { audio: toBase64(audio), task: 'transcribe' });
+      if (typeof result?.text !== 'string' || !result.text.trim()) {
+        throw new Error('Whisper returned no transcript.');
+      }
+      return json({
+        ok: true,
+        videoId,
+        transcript: result.text,
+        segments: Array.isArray(result.segments) ? result.segments : [],
+        audioSource,
+        model: MODEL,
+        providersTried
+      }, 200, allowedOrigin);
+    } catch (error) {
+      return json({
+        error: 'Cloudflare Whisper failed: ' + (error?.message || 'Unknown error'),
+        audioSource,
+        providersTried
+      }, 502, allowedOrigin);
+    }
+  }
+};

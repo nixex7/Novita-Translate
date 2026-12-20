@@ -1,0 +1,95 @@
+/* Novita Translate player overlay: compact, responsive and isolated from YouTube UI. */
+.html5-video-player.ytsub-translating .ytp-caption-window-container {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+.ytsub-widget,
+.ytsub-widget * { box-sizing: border-box; }
+.ytsub-widget {
+  position: absolute;
+  z-index: 80;
+  top: 12px;
+  right: 12px;
+  width: min(520px, calc(100% - 24px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding: 8px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 12px;
+  background: rgba(12,18,30,.78);
+  box-shadow: 0 5px 22px rgba(0,0,0,.28);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font: 12px/1.35 Arial, sans-serif;
+  pointer-events: auto;
+}
+.ytsub-start {
+  appearance: none;
+  min-height: 32px;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: #263b63;
+  color: #fff;
+  font: 600 12px/1.2 Arial, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ytsub-start:hover { background: #365a98; }
+.ytsub-start:focus-visible { outline: 2px solid #a9c7ff; outline-offset: 2px; }
+.ytsub-start:disabled { opacity: .65; cursor: wait; }
+.ytsub-status {
+  flex: 1 0 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(0,0,0,.28);
+  color: rgba(255,255,255,.9);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ytsub-caption {
+  position: absolute;
+  z-index: 75;
+  left: 6%;
+  right: 6%;
+  bottom: 12%;
+  display: none;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+.ytsub-caption.is-visible { display: flex; }
+.ytsub-caption-text {
+  max-width: min(92%, 1100px);
+  padding: 6px 14px 8px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 5px;
+  background: rgba(0,0,0,.82);
+  color: #fff;
+  font: 600 clamp(17px, 2.2vw, 30px)/1.35 Arial, sans-serif;
+  text-shadow: 0 1px 2px #000;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .ytsub-widget { top: 7px; right: 7px; width: calc(100% - 14px); gap: 5px; padding: 6px; }
+  .ytsub-start { min-height: 30px; padding: 6px 8px; font-size: 11px; }
+  .ytsub-status { font-size: 10px; }
+}
+
+.novita-transcription-panel{max-height:38vh;overflow:auto;width:min(560px,calc(100% - 24px));margin:8px auto;padding:10px 12px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:rgba(12,17,28,.95);color:#f5f7fb;font:12px/1.45 Arial,sans-serif}
+.novita-transcription-panel[hidden]{display:none}
+.novita-transcription-status{margin:5px 0 8px;color:#c4d0e5}
+.novita-transcription-line{display:flex;gap:9px;padding:6px 0;border-top:1px solid rgba(255,255,255,.12)}
+.novita-transcription-time{flex:0 0 50px;border:0;border-radius:5px;background:#263b63;color:#dce8ff;padding:3px;cursor:pointer}
+.novita-transcription-words{display:flex;flex-direction:column;gap:3px;min-width:0}
+.novita-transcription-words strong{color:#fff}.novita-transcription-words small{color:#aebbd0}

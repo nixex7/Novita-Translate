@@ -1,0 +1,9 @@
+name = "novita-translate-whisper"
+main = "index.js"
+compatibility_date = "2026-12-20"
+
+[ai]
+binding = "AI"
+
+[vars]
+AUDIO_SOURCE_HOSTS = "storage.googleapis.com,storage.cloud.google.com"

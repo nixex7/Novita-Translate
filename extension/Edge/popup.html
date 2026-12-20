@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Novita Translate</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main class="app">
+    <header class="brand">
+      <div class="brand-icon">文</div>
+      <div><h1>Novita Translate</h1><p>YouTube · English subtitles</p></div>
+    </header>
+
+    <section class="setting-card">
+      <div class="setting-row">
+        <div><strong>Translation overlay</strong><span>Show the translator control on YouTube</span></div>
+        <label class="switch" aria-label="Enable translator overlay"><input id="enabled" type="checkbox"><span class="slider"></span></label>
+      </div>
+      <label class="field-label" for="engine">Translation engine</label>
+      <select id="engine" class="field">
+        <option value="mymemory">MyMemory — default, no API key</option>
+        <option value="google">Google Translate — no API key</option>
+        <option value="mozhi">Mozhi — free public instance, no API key</option>
+      </select>
+      <label class="field-label" for="geminiLyricsApiKey">Gemini API key · Find lyrics independently (optional)</label>
+      <input id="geminiLyricsApiKey" class="field" type="password" autocomplete="off" spellcheck="false" placeholder="Paste Google AI Studio API key">
+      <small class="help-text">Used only by Find lyrics independently for grounded lyric-page discovery. Stored locally in this browser; never used as a translator.</small>
+      <label class="field-label" for="sourceLanguage">Subtitle language</label>
+      <select id="sourceLanguage" class="field">
+        <option value="auto">Auto detect (where supported)</option>
+        <option value="es">Spanish</option><option value="ja">Japanese</option>
+        <option value="ko">Korean</option><option value="zh">Chinese</option>
+        <option value="fr">French</option><option value="de">German</option>
+        <option value="pt">Portuguese</option><option value="it">Italian</option>
+        <option value="ru">Russian</option><option value="ar">Arabic</option>
+        <option value="en">English</option><option value="nl">Dutch</option>
+        <option value="tr">Turkish</option><option value="pl">Polish</option>
+        <option value="uk">Ukrainian</option><option value="th">Thai</option>
+        <option value="vi">Vietnamese</option><option value="id">Indonesian</option>
+      </select>
+      <div class="language-row"><span>Translate to</span><strong>English 🇬🇧</strong></div>
+    </section>
+
+    <div class="notice" id="status">Open a YouTube video. Independent lyric search does not require CC.</div>
+    <ol class="steps"><li>Choose one translation engine and the song language.</li><li>Open and play a YouTube video.</li><li>Use <b>Find lyrics independently</b> to search LRCLIB, existing lyric sites, LyricFind and (when configured) Gemini.</li><li>Use <b>Search Lyrics on Google</b> to search the current video title followed by “lyrics”.</li></ol>
+    <footer>Lyrics are synchronized only when real LRC, VTT or SRT timestamps are available. Untimed lyric text is never assigned invented timestamps. Public translation services may have limits or become unavailable. Mozhi uses a public community instance and may be rate-limited or unavailable. It uses the DuckDuckGo/Bing translation backend. Engines never switch automatically.</footer>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
