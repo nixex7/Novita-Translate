@@ -1,11 +1,9 @@
 name = "novita-translate-whisper"
 main = "index.js"
 compatibility_date = "2026-12-20"
+
 [ai]
 binding = "AI"
-[[d1_databases]]
-binding = "DB"
-database_name = "novita-translate-whisper-rate-limits"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
 [vars]
 AUDIO_SOURCE_HOSTS = "storage.googleapis.com,storage.cloud.google.com"
