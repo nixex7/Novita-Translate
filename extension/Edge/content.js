@@ -90,14 +90,14 @@
     const controlsToggle = document.createElement('button');
     controlsToggle.className = 'ytsub-controls-toggle';
     controlsToggle.type = 'button';
-    controlsToggle.textContent = '🎵';
+    controlsToggle.textContent = '🎵︎';
     controlsToggle.setAttribute('aria-label', controlsHidden ? 'Show video controls' : 'Hide video controls');
     controlsToggle.setAttribute('aria-expanded', String(!controlsHidden));
     controlsToggle.title = controlsHidden ? 'Show video controls' : 'Toggle video controls';
     controlsToggle.addEventListener('click', () => {
       controlsHidden = !controlsHidden;
       buttonGroup.hidden = controlsHidden;
-      controlsToggle.textContent = '🎵';
+      controlsToggle.textContent = '🎵︎';
       controlsToggle.setAttribute('aria-label', controlsHidden ? 'Show video controls' : 'Hide video controls');
       controlsToggle.setAttribute('aria-expanded', String(!controlsHidden));
       controlsToggle.title = controlsHidden ? 'Show the four video controls' : 'Hide the four video controls';
