@@ -8,6 +8,13 @@ on:
       - "backend/cloudflare-auth/**"
       - "extension/Chrome/**"
       - ".github/workflows/test-youtube-ai-transcription.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "backend/cloudflare-auth/**"
+      - "extension/Chrome/**"
+      - ".github/workflows/test-youtube-ai-transcription.yml"
   workflow_dispatch:
 
 permissions:
