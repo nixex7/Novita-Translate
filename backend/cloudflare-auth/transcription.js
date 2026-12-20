@@ -88,6 +88,28 @@ async function fetchAudioUrl(rawUrl, allowedHosts, label) {
 async function fetchApprovedAudio(rawUrl, configuredHosts) {
   return fetchAudioUrl(rawUrl, configuredHosts, "Approved audio source");
 }
+async function readJsonBody(request) {
+  const length = request.headers.get("content-length");
+  if (length !== null && (!/^\\d+$/.test(length) || Number(length) > 8192)) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 8192) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch { return null; }
+}
+
 function youtubeUrl(videoId) {
   return "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
 }
@@ -159,7 +181,7 @@ async function runWhisper(audio, env) {
 
 export async function transcribeApprovedAudio(request, env, user) {
   if (!env.AI) return json({ error: "Cloudflare Workers AI binding is not configured." }, 503);
-  const payload = await request.json().catch(() => null);
+  const payload = await readJsonBody(request);
   const audioUrl = String(payload?.audioUrl || "").trim();
   if (!audioUrl || audioUrl.length > 2048) return json({ error: "Provide a valid approved audioUrl." }, 400);
   let audio;
