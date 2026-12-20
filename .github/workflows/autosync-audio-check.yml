@@ -6,6 +6,8 @@ on:
       - feature/email-daily-credits-backend
     paths:
       - "backend/cloudflare-auth/transcription.js"
+      - "backend/cloudflare-auth/transcription.test.js"
+      - "backend/cloudflare-auth/package.json"
       - "backend/cloudflare-auth/worker.js"
       - "extension/Chrome/content.js"
       - ".github/workflows/autosync-audio-check.yml"
@@ -22,6 +24,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Run mocked audio-provider and Whisper integration tests
+        working-directory: backend/cloudflare-auth
+        run: npm test
       - name: Check Cloudflare transcription module syntax
         run: node --input-type=module --check < backend/cloudflare-auth/transcription.js
       - name: Check Worker module syntax
