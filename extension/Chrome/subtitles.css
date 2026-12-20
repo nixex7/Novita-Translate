@@ -142,3 +142,7 @@
   box-shadow: none;
   backdrop-filter: none;
 }
+/* Keep only the restore control visible when the overlay is collapsed. */
+.ytsub-controls-collapsed > :not(.ytsub-controls-toggle) {
+  display: none !important;
+}
