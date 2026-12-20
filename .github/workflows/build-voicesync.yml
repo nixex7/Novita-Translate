@@ -42,16 +42,16 @@ jobs:
               extension_dir = manifest_path.parent
               shutil.copy2("voicesync/voicesync.js", extension_dir / "voicesync.js")
               data = json.loads(manifest_path.read_text(encoding="utf-8"))
-              data.setdefault("optional_host_permissions", [])
+              data.setdefault("host_permissions", [])
               for host in ("http://127.0.0.1:8000/*", "http://localhost:8000/*"):
-                  if host not in data["optional_host_permissions"]:
-                      data["optional_host_permissions"].append(host)
+                  if host not in data["host_permissions"]:
+                      data["host_permissions"].append(host)
               for item in data.get("content_scripts", []):
                   if "https://www.youtube.com/*" in item.get("matches", []):
                       scripts = item.setdefault("js", [])
                       if "voicesync.js" not in scripts:
                           scripts.append("voicesync.js")
-              manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+              manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
       - name: Build ZIP packages
         run: |
