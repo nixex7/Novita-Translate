@@ -121,7 +121,7 @@
         body: JSON.stringify({ videoId })
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Transcription request failed (" + response.status + ").");
+      if (!response.ok) { const failure = new Error(data.error || "Transcription request failed (" + response.status + ")."); failure.providersTried = data.providersTried; throw failure; }
       const matches = alignLyrics(lyrics, Array.isArray(data.segments) ? data.segments : []);
       if (!matches.length) throw new Error("Whisper transcribed the audio, but could not confidently match the pasted lyric lines. No timestamps were invented.");
       if (getVideoId() !== videoId) throw new Error("The YouTube video changed while transcription was running. Try again.");
@@ -132,7 +132,7 @@
       setStatus("Matched " + matches.length + " of " + lyrics.length + " lyric lines using " + (data.provider || data.model || "the available provider") + ". Play the video to see synchronization.");
       if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
     } catch (error) {
-      setStatus(error.message || "Auto-sync could not start.");
+      setStatus((error.message || "Auto-sync could not start.") + (Array.isArray(error.providersTried) && error.providersTried.length ? " Details: " + error.providersTried.join(" · ") : ""));
     } finally {
       button.disabled = false;
     }
