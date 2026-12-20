@@ -4,7 +4,8 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 
 ## Included
 - Passwordless email verification (six-digit code, ten-minute expiry).
-- Resend remains the default email adapter. A dormant APIMailer adapter is available for testing, but it is not activated unless `EMAIL_PROVIDER=apimailer` is explicitly configured.
+- Local development can use a guarded console email adapter that prints one-time verification codes to the local Wrangler terminal; it requires explicit development-only flags and is rejected outside development mode. No personal mailbox or SMTP credentials are needed for local auth-flow testing.
+- Production email delivery remains unconfigured until a transactional email API and verified sender are deliberately selected. The Worker does not need access to a personal inbox.
 - Hashed bearer sessions, 30-day expiry.
 - 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
 - Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo`.
@@ -49,6 +50,20 @@ Never put provider credentials in extension files or `wrangler.toml`. RapidAPI s
 - Samplecut documents an anonymous limit of 10 calls per 10 minutes per source IP. Requests from a shared Cloudflare Worker egress IP can therefore share that allowance.
 - Firecrawl signed audio URLs expire; the Worker fetches them immediately and does not store the URL.
 
+## Local development without email or SMTP
+
+To test registration and code verification locally without connecting any mailbox, create an untracked file named `.dev.vars` in this directory with:
+
+```dotenv
+EMAIL_PROVIDER=console
+APP_ENV=development
+ENABLE_DEV_EMAIL_CODES=true
+```
+
+Then run `npx wrangler dev`. Request a verification code and read the one-time code in the same local terminal running Wrangler. Enter it in the extension to test verification and session creation. The code remains hashed in D1; the development adapter only prints the generated code locally.
+
+These flags are deliberately required together. The console provider refuses to run if either development flag is missing or if `APP_ENV` is not `development`. Do not add these values to production Worker variables or commit `.dev.vars`. This mode is for local development only; it does not send real email and is not a production authentication solution.
+
 ## Setup
 
 1. Create D1 and replace `database_id` in `wrangler.toml`.
@@ -90,7 +105,7 @@ Do not paste account secrets into chat or commit them to Git. Firecrawl and Samp
 
 ## Not yet complete
 
-- Live provider tests with Firecrawl and Samplecut; neither provider has been verified end-to-end from this repository.\n- Live APIMailer mailbox connection and send/verify tests; only mocked adapter tests exist. APIMailer remains inactive.
+- Live provider tests with Firecrawl and Samplecut; neither provider has been verified end-to-end from this repository.\n- Production email delivery is not configured. Local console-code mode is available for development; no mailbox credentials are required or supported.
 - End-to-end testing against content the operator is authorized to process.
 - RapidAPI integration is deferred to a later update.
 - Safe audio chunking or a supported long-audio workflow; the current direct-audio limit is 10 MB.
