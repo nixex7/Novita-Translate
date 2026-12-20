@@ -3,25 +3,29 @@
   if (window.__NOVITA_VOICESYNC__) return;
   window.__NOVITA_VOICESYNC__ = true;
 
-  const API = 'http://127.0.0.1:8000/v1/audio/transcriptions';
-  let stream = null, recorder = null, active = false, processing = false;
-  let captureVideoStart = 0, nextChunkVideoStart = 0, chunkIndex = 0, sourceLanguage = 'auto', engine = 'mymemory';
-  let segments = [], overlay = null, status = null, button = null, timer = null, rotateTimer = null, transcriptionQueue = Promise.resolve();
-  const video = () => document.querySelector('.html5-video-player video');
+  const API = 'http://127.0.0.1:8000/v1/audio/transcriptions/from-url';
   const browserApi = globalThis.chrome || globalThis.browser;
+  let segments = [], overlay = null, status = null, button = null, timer = null;
+  let activeVideoId = null, generating = false;
+
+  const video = () => document.querySelector('.html5-video-player video');
+  const videoId = () => new URL(location.href).searchParams.get('v');
+  const currentTime = () => video()?.currentTime ?? 0;
+
+  function say(message) { if (status) status.textContent = message; }
 
   function mount() {
     const player = document.querySelector('.html5-video-player');
     if (!player || document.getElementById('novita-voicesync')) return;
     const panel = document.createElement('section');
     panel.id = 'novita-voicesync';
-    panel.style.cssText = 'position:absolute;z-index:100;left:12px;top:12px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;max-width:min(420px,calc(100% - 24px));padding:8px;border-radius:10px;background:#101827e8;color:white;font:12px Arial,sans-serif';
+    panel.style.cssText = 'position:absolute;z-index:100;left:12px;top:12px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;max-width:min(460px,calc(100% - 24px));padding:8px;border-radius:10px;background:#101827e8;color:white;font:12px Arial,sans-serif';
     button = document.createElement('button');
-    button.textContent = 'Start VoiceSync';
+    button.textContent = 'Generate subtitles';
     button.style.cssText = 'border:0;border-radius:7px;padding:8px 11px;background:#315b9b;color:white;font-weight:600;cursor:pointer';
-    button.addEventListener('click', () => active ? stop('VoiceSync stopped') : start());
+    button.addEventListener('click', generate);
     status = document.createElement('span');
-    status.textContent = 'Whisper transcription · user-controlled capture';
+    status.textContent = 'Prepare translated subtitles before playback';
     panel.append(button, status);
     player.append(panel);
 
@@ -32,125 +36,78 @@
     inner.style.cssText = 'display:inline-block;padding:7px 13px;background:#000d;border-radius:5px;white-space:pre-line';
     overlay.append(inner);
     player.append(overlay);
+    if (timer) clearInterval(timer);
+    timer = setInterval(renderAtCurrentTime, 120);
   }
 
-  function say(message) { if (status) status.textContent = message; }
-
-  async function start() {
-    if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) {
-      say('This browser does not support tab-audio capture in this setup.');
-      return;
-    }
+  async function generate() {
+    if (generating) return;
+    const id = videoId();
+    if (!id) { say('Open a YouTube video first.'); return; }
+    const url = 'https://www.youtube.com/watch?v=' + encodeURIComponent(id);
+    generating = true;
+    button.disabled = true;
+    button.textContent = 'Preparing…';
+    say('Downloading the video audio locally and generating timestamps…');
     try {
-      say('Choose this YouTube tab and enable Share tab audio.');
-      const capturePromise = navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
-      const settingsPromise = browserApi.storage.sync.get({sourceLanguage:'auto',engine:'mymemory'});
-      stream = await capturePromise;
-      const settings = await settingsPromise;
-      sourceLanguage = settings.sourceLanguage || 'auto';
-      engine = ['mymemory','google','mozhi'].includes(settings.engine) ? settings.engine : 'mymemory';
-      const audioTracks = stream.getAudioTracks();
-      if (!audioTracks.length) {
-        stream.getTracks().forEach(t => t.stop());
-        stream = null;
-        say('No shared audio detected. Share the YouTube tab with its audio enabled.');
-        return;
-      }
-      stream.getVideoTracks().forEach(t => t.stop());
-      stream.getVideoTracks().forEach(t => stream.removeTrack(t));
-      captureVideoStart = video()?.currentTime || 0;
-      nextChunkVideoStart = captureVideoStart;
-      chunkIndex = 0; segments = []; active = true;
-      button.textContent = 'Stop VoiceSync';
-      const audioOnly = new MediaStream(audioTracks);
-      startRecorder(audioOnly);
-      timer = setInterval(renderAtCurrentTime, 150);
-      audioTracks[0].addEventListener('ended', () => stop('Shared tab audio ended.'));
-      say('Listening to shared tab audio. Click Stop VoiceSync to finish.');
-    } catch (error) {
-      stop(error?.name === 'NotAllowedError' ? 'Capture cancelled. Nothing was recorded.' : (error?.message || 'Could not start capture.'));
-    }
-  }
-
-  function startRecorder(audioOnly) {
-    if (!active) return;
-    const chunkOffset = video()?.currentTime || nextChunkVideoStart;
-    recorder = new MediaRecorder(audioOnly, {mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm'});
-    const currentRecorder = recorder;
-    currentRecorder.addEventListener('dataavailable', event => {
-      if (!event.data?.size) return;
-      const index = chunkIndex++;
-      transcriptionQueue = transcriptionQueue.then(() => transcribeChunk(event.data, index, chunkOffset));
-    });
-    currentRecorder.addEventListener('error', () => stop('Audio recording failed.'));
-    currentRecorder.addEventListener('stop', () => {
-      nextChunkVideoStart = video()?.currentTime || chunkOffset;
-      if (active) startRecorder(audioOnly);
-    }, {once:true});
-    currentRecorder.start();
-    if (rotateTimer) clearTimeout(rotateTimer);
-    rotateTimer = setTimeout(() => {
-      if (active && currentRecorder.state === 'recording') currentRecorder.stop();
-    }, 12000);
-  }
-
-  async function transcribeChunk(blob, index, videoOffset) {
-    processing = true;
-    try {
-      const data = new FormData();
-      data.append('file', blob, `voicesync-${index}.webm`);
-      data.append('language', sourceLanguage === 'auto' ? '' : sourceLanguage);
-      data.append('response_format', 'verbose_json');
-      const response = await fetch(API, {method:'POST', body:data});
-      if (!response.ok) throw new Error(`Faster-Whisper service returned HTTP ${response.status}`);
-      const result = await response.json();
+      const settings = await browserApi.storage.sync.get({sourceLanguage:'auto',engine:'mymemory'});
+      const engine = ['mymemory','google','mozhi'].includes(settings.engine) ? settings.engine : 'mymemory';
+      const response = await fetch(API, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({url, language: settings.sourceLanguage || 'auto'})
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Local VoiceSync service failed (HTTP ' + response.status + ').');
+      if (id !== videoId()) throw new Error('The YouTube video changed while subtitles were being prepared.');
       const rows = Array.isArray(result.segments) ? result.segments : [];
+      if (!rows.length) throw new Error('No speech or lyrics were detected in this video.');
+      const translated = [];
       for (const row of rows) {
         const original = String(row.text || '').trim();
         if (!original) continue;
-        let translated = original;
+        let translation = original;
         try {
-          const answer = await browserApi.runtime.sendMessage({type:'YTST_TRANSLATE',payload:{text:original,engine,sourceLanguage:result.language || sourceLanguage,targetLanguage:'en'}});
-          if (answer?.ok && answer.translation) translated = answer.translation;
-        } catch (e) { console.warn('[VoiceSync] Translation failed:', e); }
-        segments.push({start:videoOffset + Number(row.start || 0),end:videoOffset + Number(row.end || row.start || 0) + .15,original,translated});
+          const answer = await browserApi.runtime.sendMessage({type:'YTST_TRANSLATE',payload:{
+            text:original, engine, sourceLanguage:result.language || settings.sourceLanguage || 'auto', targetLanguage:'en'
+          }});
+          if (answer?.ok && answer.translation) translation = answer.translation;
+        } catch (error) { console.warn('[VoiceSync] Translation failed:', error); }
+        translated.push({start:Number(row.start)||0,end:Number(row.end)||0,original,translation});
+        say('Translating subtitles… ' + translated.length + '/' + rows.length);
       }
-      segments.sort((a,b)=>a.start-b.start);
-      say(`VoiceSync · ${segments.length} timestamped lines · ${engine}`);
+      segments = translated;
+      activeVideoId = id;
+      video()?.pause();
+      video().currentTime = 0;
+      say('Ready · ' + segments.length + ' subtitle lines. Press Play.');
+      renderAtCurrentTime();
     } catch (error) {
-      say(error?.message || 'Transcription failed. Check the local Faster-Whisper service.');
-    } finally { processing = false; }
+      say(error?.message || 'Could not prepare subtitles.');
+    } finally {
+      generating = false;
+      if (button) { button.disabled = false; button.textContent = 'Generate subtitles'; }
+    }
   }
 
   function renderAtCurrentTime() {
-    const t = video()?.currentTime;
-    const inner = overlay?.firstElementChild;
-    if (!Number.isFinite(t) || !inner) return;
+    if (!overlay) return;
+    if (activeVideoId !== videoId()) { overlay.style.display = 'none'; return; }
+    const t = currentTime();
     const line = segments.find(s => t >= s.start && t <= s.end);
     if (!line) { overlay.style.display = 'none'; return; }
-    inner.textContent = line.original + '\n' + line.translated;
+    const inner = overlay.firstElementChild;
+    inner.textContent = line.original + '\n' + line.translation;
     overlay.style.display = 'block';
-  }
-
-  function stop(message) {
-    active = false;
-    if (timer) clearInterval(timer);
-    if (rotateTimer) clearTimeout(rotateTimer);
-    timer = null;
-    rotateTimer = null;
-    if (recorder && recorder.state !== 'inactive') {
-      recorder.stop();
-    }
-    recorder = null;
-    if (stream) stream.getTracks().forEach(t => t.stop());
-    stream = null;
-    if (button) button.textContent = 'Start VoiceSync';
-    if (overlay) overlay.style.display = 'none';
-    say(message || 'VoiceSync stopped.');
   }
 
   const observer = new MutationObserver(() => mount());
   observer.observe(document.documentElement, {childList:true,subtree:true});
   mount();
-  window.addEventListener('pagehide', () => stop('VoiceSync stopped when leaving the video.'));
+  window.addEventListener('yt-navigate-finish', () => {
+    segments = []; activeVideoId = null;
+    if (overlay) overlay.style.display = 'none';
+    say('Prepare translated subtitles before playback');
+  });
+  window.addEventListener('pagehide', () => { if (timer) clearInterval(timer); });
 })();
