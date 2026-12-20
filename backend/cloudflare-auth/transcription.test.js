@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { transcribeYouTubeVideo } from "./transcription.js";
+import { transcribeApprovedAudio, transcribeYouTubeVideo } from "./transcription.js";
 
 const videoId = "abcdefghijk";
 const request = () => new Request("https://worker.example/v1/transcriptions/youtube", {
@@ -108,4 +108,41 @@ test("rejects malformed YouTube IDs before contacting providers", async () => {
     body: JSON.stringify({ videoId: "not-a-video-id" })
   }), { AI: { run: async () => { throw new Error("must not run"); } } }, { id: 1 });
   assert.equal(response.status, 400);
+});
+
+
+test("rejects streamed audio larger than 10 MB before invoking Whisper", async () => {
+  const originalFetch = globalThis.fetch;
+  let whisperCalls = 0;
+  globalThis.fetch = async url => {
+    if (String(url).includes("firecrawl.dev")) return json({
+      success: true, data: { audio: "https://storage.googleapis.com/audio-bucket/large.mp3" }
+    });
+    if (String(url).startsWith("https://storage.googleapis.com/")) {
+      return new Response(new Uint8Array(10 * 1024 * 1024 + 1), {
+        headers: { "content-type": "audio/mpeg" }
+      });
+    }
+    throw new Error("Unexpected network request: " + url);
+  };
+  try {
+    const response = await transcribeYouTubeVideo(request(), {
+      AI: { run: async () => { whisperCalls++; return { text: "should not run" }; } }
+    }, { id: 1 });
+    const data = await response.json();
+    assert.equal(response.status, 422);
+    assert.equal(data.code, "ALL_AUDIO_PROVIDERS_FAILED");
+    assert.equal(whisperCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("approved audio endpoint fails clearly when Workers AI is not configured", async () => {
+  const response = await transcribeApprovedAudio(new Request("https://worker.example/v1/transcriptions/audio-url", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ audioUrl: "https://audio.example/file.mp3" })
+  }), {}, { id: 1 });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /binding is not configured/);
 });
