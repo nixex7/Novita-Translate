@@ -6,7 +6,7 @@
   const API = 'http://127.0.0.1:8000/v1/audio/transcriptions';
   let stream = null, recorder = null, active = false, processing = false;
   let captureVideoStart = 0, nextChunkVideoStart = 0, chunkIndex = 0, sourceLanguage = 'auto', engine = 'mymemory';
-  let segments = [], overlay = null, status = null, button = null, timer = null;
+  let segments = [], overlay = null, status = null, button = null, timer = null, transcriptionQueue = Promise.resolve();
   const video = () => document.querySelector('.html5-video-player video');
   const browserApi = globalThis.chrome || globalThis.browser;
 
@@ -42,11 +42,13 @@
       return;
     }
     try {
-      const settings = await browserApi.storage.sync.get({sourceLanguage:'auto',engine:'mymemory'});
+      say('Choose this YouTube tab and enable Share tab audio.');
+      const capturePromise = navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+      const settingsPromise = browserApi.storage.sync.get({sourceLanguage:'auto',engine:'mymemory'});
+      stream = await capturePromise;
+      const settings = await settingsPromise;
       sourceLanguage = settings.sourceLanguage || 'auto';
       engine = ['mymemory','google','mozhi'].includes(settings.engine) ? settings.engine : 'mymemory';
-      say('Choose this YouTube tab and enable Share tab audio.');
-      stream = await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
       const audioTracks = stream.getAudioTracks();
       if (!audioTracks.length) {
         stream.getTracks().forEach(t => t.stop());
@@ -63,7 +65,12 @@
       const audioOnly = new MediaStream(audioTracks);
       recorder = new MediaRecorder(audioOnly, {mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm'});
       recorder.addEventListener('dataavailable', event => {
-        if (event.data?.size) { const offset = nextChunkVideoStart; nextChunkVideoStart = video()?.currentTime || offset; transcribeChunk(event.data, chunkIndex++, offset); }
+        if (event.data?.size) {
+          const offset = nextChunkVideoStart;
+          nextChunkVideoStart = video()?.currentTime || offset;
+          const index = chunkIndex++;
+          transcriptionQueue = transcriptionQueue.then(() => transcribeChunk(event.data, index, offset));
+        }
       });
       recorder.addEventListener('error', () => stop('Audio recording failed.'));
       recorder.start(12000);
@@ -76,7 +83,6 @@
   }
 
   async function transcribeChunk(blob, index, videoOffset) {
-    if (processing) { say('Transcription queue busy; waiting for the previous audio segment.'); }
     processing = true;
     try {
       const data = new FormData();
