@@ -9,10 +9,12 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 - 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
 - Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo`.
 - Automatic audio extraction fallback chain: Firecrawl → Samplecut. RapidAPI is deferred and is not part of the active code path.
-- Direct audio URL fetching validates HTTPS hosts, redirects, content type, and caps input at 10 MB.
+- Direct audio URL fetching validates HTTPS hosts, redirects, content type, and caps input at 10 MB using a bounded stream reader.
+- Worker JSON request bodies are capped at 8 KB; CORS denies browser origins unless explicitly allowlisted (or an intentional `*` is configured).
+- Email verification is limited to one code per minute, five per email per hour, and five verification attempts per code.
 - No fixed 250-credit transcription fee is applied.
 
-The 10,000 daily credits are an individual in-app allowance, not 10,000 Cloudflare AI neurons per user. Cloudflare AI billing and quotas remain at the Cloudflare account level. The displayed allowance is not yet a per-request usage cap; add measured rate limits and budget controls before public launch.
+The 10,000 daily credits are an individual in-app allowance, not 10,000 Cloudflare AI neurons per user. Cloudflare AI billing and quotas remain at the Cloudflare account level. The displayed allowance is not yet a per-request usage cap. The current backend does not deduct credits or enforce a transcription allowance. Per-email verification throttles are not a substitute for per-user transcription rate limits, global AI budget controls, or abuse monitoring; those remain launch blockers.
 
 ## Auto-sync Lyrics audio path
 
@@ -43,7 +45,7 @@ Never put provider credentials in extension files or `wrangler.toml`. RapidAPI s
 
 - These services are third-party extraction providers, not official YouTube audio APIs. Public visibility does not grant permission to download or process a video's audio. Use them only for content you own or are otherwise authorized to process, and comply with each provider's terms.
 - Provider availability is not guaranteed. YouTube may block a source, a provider may change its response, and free quotas/rate limits can change.
-- The Worker currently accepts at most 10 MB of audio for Whisper. Long or high-bitrate audio may exceed this limit; no automatic chunking is implemented.
+- The Worker currently accepts at most 10 MB of audio for Whisper and enforces that limit while streaming the response, even when the provider omits Content-Length. Long or high-bitrate audio may exceed this limit; no automatic chunking is implemented.
 - Samplecut's anonymous limit is per source IP. Requests from a shared Cloudflare Worker egress IP can therefore share that allowance.
 - Firecrawl signed audio URLs expire; the Worker fetches them immediately and does not store the URL.
 
