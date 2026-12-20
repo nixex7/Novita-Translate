@@ -171,9 +171,9 @@ async function fromSamplecut(videoId, env) {
 
 function parseVtt(vtt) {
   if (typeof vtt !== "string") return [];
-  const lines = vtt.split(/\\r?\\n/);
+  const lines = vtt.split(/\r?\n/);
   const segments = [];
-  const stamp = /^(?:(\\d{2}):)?(\\d{2}):(\\d{2})[.,](\\d{3})\\s+-->\\s+(?:(\\d{2}):)?(\\d{2}):(\\d{2})[.,](\\d{3})/;
+  const stamp = /^(?:(\d{2}):)?(\d{2}):(\d{2})[.,](\d{3})\s+-->\s+(?:(\d{2}):)?(\d{2}):(\d{2})[.,](\d{3})/;
   const seconds = (h, m, sec, ms) => Number(h || 0) * 3600 + Number(m) * 60 + Number(sec) + Number(ms) / 1000;
   for (let i = 0; i < lines.length; i++) {
     const match = lines[i].trim().match(stamp);
