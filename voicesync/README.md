@@ -33,6 +33,6 @@ The first run downloads the selected Faster-Whisper model. Default model: `small
 
 - Audio is processed by the local service at `127.0.0.1`; this implementation does not upload it to a hosted transcription provider.
 - The browser asks you to choose and share the tab. No background capture or microphone fallback is used.
-- Browser tab-audio sharing support differs. Validate Chrome, Edge, and Firefox separately before distributing browser ZIPs.
+- This VoiceSync build targets Chrome and Edge only. Firefox is intentionally excluded.
 - Timestamp alignment uses the video playback position when each audio chunk is captured plus Whisper's timestamps. Seeking during an active capture can affect alignment; stop and restart VoiceSync after seeking.
 - This is transcription of audio, not lyric database matching and not dubbing.
