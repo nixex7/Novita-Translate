@@ -1,38 +1,43 @@
-# Novita Translate VoiceSync (Faster-Whisper local service)
+# Novita Translate VoiceSync (pre-generated subtitles)
 
-VoiceSync is a separate, explicitly user-started audio transcription workflow. It does not replace Find lyrics independently, YouTube caption extraction, or the existing translation flow.
+VoiceSync prepares subtitles **before playback**. It does not capture the currently playing audio, request screen/tab sharing, or use a microphone.
 
-## What it does
+## How it works
 
-1. On YouTube, click **Start VoiceSync**.
-2. In the browser's share dialog, select the current YouTube tab and enable **Share tab audio**.
-3. The extension records only the shared tab audio while VoiceSync is active. Click **Stop VoiceSync** to stop.
-4. Audio is sent in short chunks to a Faster-Whisper service running on your own computer.
-5. Returned timestamped segments are translated through the selected existing Novita engine (MyMemory, Google Translate, or Mozhi) and displayed against the YouTube player's current time.
+1. Open a single YouTube video. It can remain paused.
+2. Click **Generate subtitles** in the YouTube player.
+3. The extension sends the video URL to the local VoiceSync service.
+4. The service retrieves the video's available audio track with yt-dlp and transcribes it locally with Faster-Whisper.
+5. The extension translates the timestamped segments with the selected Novita engine (MyMemory, Google Translate, or Mozhi).
+6. When preparation finishes, the video is positioned at the beginning. Press Play and the generated bilingual subtitles appear in sync.
 
-The browser may not expose tab audio in every browser/version. If the share dialog does not offer tab audio, VoiceSync reports that condition rather than silently recording microphone audio.
+This does not use getDisplayMedia, the browser share picker, tab capture, microphone access, or live recording.
 
-## Start the local transcription service
+## Start the local service (Windows)
 
 Python 3.10+ is recommended.
 
-```bash
+```powershell
 cd voicesync
 python -m venv .venv
-# Windows:
-.venv\\Scripts\\activate
-# macOS/Linux:
-source .venv/bin/activate
+.venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn server:app --host 127.0.0.1 --port 8000
 ```
 
-The first run downloads the selected Faster-Whisper model. Default model: `small`, CPU with `int8`. For a faster computer/GPU, set `VOICESYNC_MODEL`, `VOICESYNC_DEVICE`, and `VOICESYNC_COMPUTE_TYPE` before starting the server. Check `http://127.0.0.1:8000/health`.
+Check `http://127.0.0.1:8000/health`. The first run downloads the Faster-Whisper model. Default: `small`, CPU, `int8`.
 
-## Privacy and limitations
+## YouTube retrieval limitations
 
-- Audio is processed by the local service at `127.0.0.1`; this implementation does not upload it to a hosted transcription provider.
-- The browser asks you to choose and share the tab. No background capture or microphone fallback is used.
-- This VoiceSync build targets Chrome and Edge only. Firefox is intentionally excluded.
-- Timestamp alignment uses the video playback position when each audio chunk is captured plus Whisper's timestamps. Seeking during an active capture can affect alignment; stop and restart VoiceSync after seeking.
-- This is transcription of audio, not lyric database matching and not dubbing.
+- The service retrieves only the audio track needed for transcription; it does not play or capture system audio.
+- It works only for videos that yt-dlp can access. Private, restricted, unavailable, or some age-restricted videos may fail.
+- For videos requiring your logged-in session, you may configure `VOICESYNC_YTDLP_COOKIES` to point to a Netscape-format cookies file. Keep that file private and never commit it.
+- The default maximum video duration is 120 minutes (`VOICESYNC_MAX_VIDEO_SECONDS` can change it).
+- Respect YouTube's terms and the rights of the video owner.
+
+## Scope
+
+- Chrome and Edge only.
+- VoiceSync remains separate from **Find lyrics independently** and existing YouTube caption extraction.
+- This feature transcribes speech/audio; it is not lyric database matching or dubbing.
+- Audio retrieval and transcription run locally on your computer.
