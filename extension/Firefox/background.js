@@ -618,12 +618,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const res=await fetch(NOVITA_TRANSCRIPTION_WORKER_URL+'/v1/transcribe/youtube',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({videoId}),signal:AbortSignal.timeout(240000)});
       const data=await res.json().catch(()=>({}));
       if(!res.ok) throw new Error(data.error||'Whisper Worker returned HTTP '+res.status+'.');
-      const settings=await chrome.storage.sync.get({engine:'mymemory',sourceLanguage:'auto'});
+      const settings=await chrome.storage.sync.get({engine:'mymemory'});
       const engine=['mymemory','google','mozhi'].includes(settings.engine)?settings.engine:'mymemory';
+      // Return the raw Whisper segments. The content script detects the source
+      // language first, then translates each segment with the selected engine.
+      // This prevents MyMemory's former auto->English assumption from silently
+      // returning non-English captions unchanged.
       const segments=Array.isArray(data.segments)?data.segments:[];
-      let cursor=0;
-      async function translateBatch(){while(cursor<segments.length){const i=cursor++;try{const t=await translateCaption({text:segments[i].text,engine,sourceLanguage:settings.sourceLanguage||'auto',targetLanguage:'en'});segments[i].translatedText=t.translation;}catch{segments[i].translatedText=segments[i].text;}}}
-      await Promise.all(Array.from({length:Math.min(3,segments.length)},translateBatch));
       sendResponse({ok:true,segments,transcript:data.transcript||'',audioSource:data.audioSource||'unknown',engine});
     })().catch(e=>sendResponse({ok:false,error:e?.message||'Transcription failed.'}));
     return true;
