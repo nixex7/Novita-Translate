@@ -61,68 +61,118 @@
     return grams;
   }
 
-  function similarity(original, heard) {
-    const a = compact(original);
-    const b = compact(heard);
-    if (!a || !b) return 0;
-    if (a === b) return 1;
+  const CJK_VARIANTS = {
+    "这":"這","个":"個","们":"們","为":"為","与":"與","发":"發","后":"後","里":"裡","云":"雲",
+    "风":"風","过":"過","还":"還","会":"會","来":"來","时":"時","间":"間","说":"說","让":"讓",
+    "爱":"愛","见":"見","现":"現","梦":"夢","记":"記","忆":"憶","开":"開","关":"關","听":"聽",
+    "写":"寫","声":"聲","乐":"樂","头":"頭","长":"長","东":"東","门":"門","问":"問","国":"國",
+    "学":"學","书":"書","车":"車","气":"氣","万":"萬","无":"無","对":"對","当":"當","从":"從",
+    "只":"隻","数":"數","话":"話","语":"語","欢":"歡","旧":"舊","该":"該","边":"邊","脸":"臉",
+    "远":"遠","亲":"親","尽":"盡","爱":"愛","伤":"傷","泪":"淚","忆":"憶","愿":"願","灯":"燈",
+    "静":"靜","听":"聽","断":"斷","续":"續","变":"變","声":"聲","梦":"夢","岁":"歲","尽":"盡",
+    "谁":"誰","为":"為","却":"卻","离":"離","别":"別","满":"滿","欢":"歡","过":"過","寻":"尋",
+    "尽":"盡","还":"還","应":"應","该":"該","将":"將","样":"樣","万":"萬","种":"種","体":"體",
+    "当":"當","点":"點","间":"間","见":"見","实":"實","现":"現","难":"難","惊":"驚","尽":"盡",
+    "蜿":"蜿","巷":"巷","场":"場"
+  };
+  const CJK_REVERSE = Object.fromEntries(Object.entries(CJK_VARIANTS).map(([a,b]) => [b,a]));
+  function matchChars(value) {
+    return Array.from(compact(value)).map(ch => CJK_VARIANTS[ch] || CJK_REVERSE[ch] || ch);
+  }
 
-    if (hasCjk(a) || hasCjk(b)) {
-      const aa = makeNgrams(a);
-      const bb = makeNgrams(b);
-      let common = 0;
-      for (const gram of aa) if (bb.has(gram)) common++;
-      const coverage = common / aa.size;
-      const dice = (2 * common) / (aa.size + bb.size);
-      return coverage * 0.7 + dice * 0.3;
+  // Finds the best approximate occurrence of a lyric inside a longer Whisper chunk.
+  // The dynamic-programming start offsets let us recover the actual audio interval.
+  function bestSubstringMatch(needle, haystack) {
+    if (!needle.length || !haystack.length) return null;
+    let previous = new Array(haystack.length + 1).fill(0);
+    let previousStart = Array.from({ length: haystack.length + 1 }, (_, i) => i);
+    let best = { distance: needle.length, start: 0, end: 0 };
+    for (let i = 1; i <= needle.length; i++) {
+      const current = new Array(haystack.length + 1);
+      const currentStart = new Array(haystack.length + 1);
+      current[0] = i;
+      currentStart[0] = 0;
+      for (let j = 1; j <= haystack.length; j++) {
+        const cost = needle[i - 1] === haystack[j - 1] ? 0 : 1;
+        const choices = [
+          { value: previous[j] + 1, from: previousStart[j] },
+          { value: current[j - 1] + 1, from: currentStart[j - 1] },
+          { value: previous[j - 1] + cost, from: previousStart[j - 1] }
+        ];
+        let chosen = choices[0];
+        for (let k = 1; k < choices.length; k++) if (choices[k].value < chosen.value) chosen = choices[k];
+        current[j] = chosen.value;
+        currentStart[j] = chosen.from;
+      }
+      previous = current;
+      previousStart = currentStart;
     }
-
-    const aa = new Set(tokens(normalize(original)));
-    const bb = new Set(tokens(normalize(heard)));
-    let common = 0;
-    for (const token of aa) if (bb.has(token)) common++;
-    return aa.size ? common / aa.size : 0;
+    for (let j = 1; j <= haystack.length; j++) {
+      if (previous[j] < best.distance) best = { distance: previous[j], start: previousStart[j], end: j };
+    }
+    return { ...best, score: Math.max(0, 1 - best.distance / needle.length) };
   }
 
   function alignLyrics(lyrics, segments) {
     const usable = segments.filter(s => Number.isFinite(Number(s.start)) &&
-      Number.isFinite(Number(s.end)) && typeof s.text === "string" && compact(s.text) &&
+      Number.isFinite(Number(s.end)) && typeof s.text === "string" && matchChars(s.text).length &&
       Number(s.end) > Number(s.start));
     const aligned = [];
     const comparison = [];
     let cursor = 0;
 
     for (const line of lyrics) {
-      if (Array.from(compact(line)).length < 3) {
+      const needle = matchChars(line);
+      if (needle.length < 3) {
         comparison.push({ text: line, match: null });
         continue;
       }
       let best = null;
-      const searchEnd = Math.min(usable.length, cursor + 36);
+      const searchEnd = Math.min(usable.length, cursor + 48);
       for (let i = cursor; i < searchEnd; i++) {
-        let combined = "";
-        for (let j = i; j < Math.min(usable.length, i + 8); j++) {
-          combined += usable[j].text;
-          const score = similarity(line, combined);
-          if (!best || score > best.score) {
-            best = { score, start: Number(usable[i].start), end: Number(usable[j].end), next: j + 1 };
+        let chars = [];
+        let timing = [];
+        const candidateEnd = Math.min(usable.length, i + 12);
+        for (let j = i; j < candidateEnd; j++) {
+          const segment = usable[j];
+          const part = matchChars(segment.text);
+          const duration = Number(segment.end) - Number(segment.start);
+          for (let k = 0; k < part.length; k++) {
+            chars.push(part[k]);
+            timing.push({
+              start: Number(segment.start) + duration * (k / part.length),
+              end: Number(segment.start) + duration * ((k + 1) / part.length),
+              segmentIndex: j
+            });
           }
-          if (score >= 0.96) break;
+          if (!chars.length) continue;
+          const found = bestSubstringMatch(needle, chars);
+          if (found && (!best || found.score > best.score)) {
+            const first = timing[found.start];
+            const last = timing[Math.max(found.start, found.end - 1)];
+            best = {
+              score: found.score,
+              start: first.start,
+              end: last.end,
+              next: last.segmentIndex + 1
+            };
+          }
+          if (best && best.score >= 0.98) break;
         }
-        if (best && best.score >= 0.96) break;
+        if (best && best.score >= 0.98) break;
       }
 
-      const threshold = hasCjk(line) ? 0.52 : 0.60;
+      const threshold = hasCjk(line) ? 0.62 : 0.70;
       if (best && best.score >= threshold) {
         const match = {
           text: line,
           start: best.start,
-          end: Math.max(best.end, best.start + 1.2),
+          end: Math.max(best.end, best.start + 0.8),
           confidence: best.score
         };
         aligned.push(match);
         comparison.push({ text: line, match });
-        cursor = best.next;
+        cursor = Math.max(cursor, best.next);
       } else {
         comparison.push({ text: line, match: null, confidence: best?.score || 0 });
       }
@@ -189,14 +239,14 @@
     if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const data = lastTranscription;
     const result = alignLyrics(lyrics, Array.isArray(data.segments) ? data.segments : []);
-    renderTranscript(data);
-    renderComparison(result.comparison);
+    $("novita-auto-transcript").hidden = true;
+    $("novita-auto-comparison").replaceChildren();
     if (!result.aligned.length) {
       syncedLines = [];
       syncedVideoId = "";
       if (overlay) overlay.textContent = "";
       $("novita-auto-preview").replaceChildren();
-      setStatus("Whisper transcript is available below, but no lyric lines passed the confidence threshold. No timestamps were invented. You can edit the lyrics and retry without transcribing again.");
+      setStatus("No reliable timestamps were found for these original lyric lines. No timestamps were invented. Edit the lyrics and retry without transcribing again.");
       return;
     }
     const videoId = getVideoId();
@@ -205,7 +255,7 @@
     syncedVideoId = videoId;
     ensureOverlay();
     renderPreview(result.aligned);
-    setStatus("Matched " + result.aligned.length + " of " + lyrics.length + " lyric lines using Cloudflare Whisper (audio source: " + (data.audioSource || "unknown") + "). Review the comparison below, then play the video.");
+    setStatus("Assigned timestamps to " + result.aligned.length + " of " + lyrics.length + " original lyric lines using Whisper timing (audio source: " + (data.audioSource || "unknown") + "). Only your supplied lyrics are displayed; play the video.");
     if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
   }
 
@@ -229,7 +279,7 @@
         throw failure;
       }
       lastTranscription = result.data;
-      renderTranscript(lastTranscription);
+      $("novita-auto-transcript").hidden = true;
       $("novita-auto-retry").disabled = false;
       applyAlignment();
     } catch (error) {
