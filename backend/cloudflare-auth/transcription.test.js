@@ -18,14 +18,15 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status, headers: { "content-type": "application/json" }
 });
 
-test("falls back from Firecrawl to Samplecut and invokes Whisper once", async () => {
+test("falls back from Samplecut to Firecrawl and invokes Whisper once", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   let whisperCalls = 0;
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url: String(url), init });
-    if (String(url).includes("firecrawl.dev")) return json({ success: false, error: "temporary failure" }, 503);
-    if (String(url).includes("samplecut.app")) return audio();
+    if (String(url).includes("samplecut.app")) return json({ error: { code: "temporary_failure", message: "temporary failure", retryable: false } }, 503);
+    if (String(url).includes("firecrawl.dev")) return json({ success: true, data: { audio: "https://storage.googleapis.com/audio-bucket/fallback.mp3" } });
+    if (String(url).startsWith("https://storage.googleapis.com/")) return audio();
     throw new Error("Unexpected network request: " + url);
   };
   try {
@@ -44,24 +45,21 @@ test("falls back from Firecrawl to Samplecut and invokes Whisper once", async ()
     assert.equal(data.audioSource, "Samplecut");
     assert.equal(data.provider, "cloudflare-whisper");
     assert.equal(data.providersTried.length, 1);
-    assert.match(data.providersTried[0], /^Firecrawl:/);
+    assert.match(data.providersTried[0], /^Samplecut:/);
     assert.equal(whisperCalls, 1);
     assert.equal(calls.length, 2);
-    assert.match(calls[1].url, /samplecut\.app\/v1\/downloads$/);
+    assert.match(calls[0].url, /samplecut\.app\/v1\/downloads$/);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test("uses Firecrawl audio URL first and fetches the signed audio immediately", async () => {
+test("uses Samplecut audio first without contacting Firecrawl", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async url => {
     calls.push(String(url));
-    if (String(url).includes("firecrawl.dev")) {
-      return json({ success: true, data: { audio: "https://storage.googleapis.com/audio-bucket/signed.mp3" } });
-    }
-    if (String(url).startsWith("https://storage.googleapis.com/")) return audio();
+    if (String(url).includes("samplecut.app")) return audio();
     throw new Error("Unexpected network request: " + url);
   };
   try {
@@ -71,7 +69,8 @@ test("uses Firecrawl audio URL first and fetches the signed audio immediately", 
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.equal(data.audioSource, "Firecrawl");
-    assert.deepEqual(calls.length, 2);
+    assert.equal(calls.length, 1);
+    assert.match(calls[0], /samplecut\.app\/v1\/downloads$/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -82,11 +81,11 @@ test("returns a clear provider failure and never calls Whisper when both provide
   let whisperCalls = 0;
   let samplecutCalls = 0;
   globalThis.fetch = async url => {
-    if (String(url).includes("firecrawl.dev")) return json({ success: false, error: "unavailable" }, 503);
     if (String(url).includes("samplecut.app")) {
       samplecutCalls++;
       return json({ error: { code: "quota_exhausted", message: "Quota exhausted", retryable: false } }, 429);
     }
+    if (String(url).includes("firecrawl.dev")) return json({ success: false, error: "unavailable" }, 503);
     throw new Error("Unexpected network request: " + url);
   };
   try {
@@ -117,10 +116,7 @@ test("rejects streamed audio larger than 10 MB before invoking Whisper", async (
   const originalFetch = globalThis.fetch;
   let whisperCalls = 0;
   globalThis.fetch = async url => {
-    if (String(url).includes("firecrawl.dev")) return json({
-      success: true, data: { audio: "https://storage.googleapis.com/audio-bucket/large.mp3" }
-    });
-    if (String(url).startsWith("https://storage.googleapis.com/")) {
+    if (String(url).includes("samplecut.app")) {
       return new Response(new Uint8Array(10 * 1024 * 1024 + 1), {
         headers: { "content-type": "audio/mpeg" }
       });
