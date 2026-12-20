@@ -2,6 +2,14 @@ name: Build Novita Translate Whisper ZIP packages
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/youtube-transcription-whisper
+    paths:
+      - '.github/workflows/build-whisper-packages.yml'
+      - 'extension/Chrome/**'
+      - 'extension/Edge/**'
+      - 'extension/Firefox/**'
 
 permissions:
   contents: read
