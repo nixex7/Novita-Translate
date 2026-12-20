@@ -217,9 +217,11 @@ export async function transcribeYouTubeVideo(request, env, user) {
   const videoId = String(payload?.videoId || "").trim();
   if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return json({ error: "A valid YouTube video ID is required." }, 400);
 
+  // Samplecut is the primary audio source to avoid waiting on Firecrawl first.
+  // Firecrawl remains available as a fallback if Samplecut cannot provide audio.
   const providers = [
-    ["Firecrawl", () => fromFirecrawl(videoId, env)],
-    ["Samplecut", () => fromSamplecut(videoId, env)]
+    ["Samplecut", () => fromSamplecut(videoId, env)],
+    ["Firecrawl", () => fromFirecrawl(videoId, env)]
   ];
   const providersTried = [];
   let audio = null;
