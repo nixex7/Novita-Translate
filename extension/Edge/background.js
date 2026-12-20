@@ -1,5 +1,5 @@
 // Set to the actual deployed Worker URL in the release build; no URL is exposed in the popup.
-const NOVITA_TRANSCRIPTION_WORKER_URL = 'https://YOUR_WORKER_SUBDOMAIN.workers.dev';
+const NOVITA_TRANSCRIPTION_WORKER_URL = 'https://novita-translate-whisper.xacknarog.workers.dev';
 
 'use strict';
 
