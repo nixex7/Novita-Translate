@@ -31,10 +31,34 @@ async function readAudioResponse(response, label) {
   if (!response.ok) throw new Error(label + " returned HTTP " + response.status + ".");
   const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
   if (!AUDIO_TYPES.has(type)) throw new Error(label + " did not return a supported audio MIME type (" + (type || "missing") + ").");
-  const declared = Number(response.headers.get("content-length") || 0);
+  const lengthHeader = response.headers.get("content-length");
+  const declared = lengthHeader === null ? 0 : Number(lengthHeader);
+  if (lengthHeader !== null && (!Number.isFinite(declared) || declared < 0)) {
+    throw new Error(label + " returned an invalid Content-Length header.");
+  }
   if (declared > MAX_BYTES) throw new Error("Audio exceeds the 10 MB Cloudflare Whisper input limit.");
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > MAX_BYTES) throw new Error("Audio is empty or exceeds the 10 MB Cloudflare Whisper input limit.");
+  if (!response.body) throw new Error(label + " returned an empty audio body.");
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BYTES) {
+        await reader.cancel("Audio exceeds the 10 MB limit.");
+        throw new Error("Audio exceeds the 10 MB Cloudflare Whisper input limit.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  if (!total) throw new Error("Audio is empty.");
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return { bytes, type };
 }
 async function fetchAudioUrl(rawUrl, allowedHosts, label) {
@@ -134,6 +158,7 @@ async function runWhisper(audio, env) {
 }
 
 export async function transcribeApprovedAudio(request, env, user) {
+  if (!env.AI) return json({ error: "Cloudflare Workers AI binding is not configured." }, 503);
   const payload = await request.json().catch(() => null);
   const audioUrl = String(payload?.audioUrl || "").trim();
   if (!audioUrl || audioUrl.length > 2048) return json({ error: "Provide a valid approved audioUrl." }, 400);
