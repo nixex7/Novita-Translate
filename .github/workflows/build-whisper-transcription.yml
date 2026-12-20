@@ -2,8 +2,6 @@ name: Build independent YouTube Whisper transcription
 
 on:
   push:
-    paths:
-      - ".github/workflows/build-whisper-transcription.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,7 +23,7 @@ jobs:
         run: |
           gh run download 50655013558 -R "${GITHUB_REPOSITORY}" -n novita-translate-v1.8.6-corrected-packages -D /tmp/novita-artifact
           mkdir -p /tmp/novita-source
-          unzip -q /tmp/novita-artifact/novita-translate-v1.8.6-corrected-packages.zip 'recovered/*' -d /tmp/novita-source
+          cp -a /tmp/novita-artifact/recovered /tmp/novita-source/
       - name: Create source branch and implement Whisper button
         env:
           GH_TOKEN: ${{ github.token }}
