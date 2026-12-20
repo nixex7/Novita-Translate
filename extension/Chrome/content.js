@@ -113,71 +113,62 @@
     return { ...best, score: Math.max(0, 1 - best.distance / needle.length) };
   }
 
+  // Assign supplied lyric lines to Whisper's ordered time ranges without comparing words.
+  // Segment text length is used only as a rough timing-density estimate, never as a match test.
   function alignLyrics(lyrics, segments) {
-    const usable = segments.filter(s => Number.isFinite(Number(s.start)) &&
-      Number.isFinite(Number(s.end)) && typeof s.text === "string" && matchChars(s.text).length &&
-      Number(s.end) > Number(s.start));
-    const aligned = [];
-    const comparison = [];
-    let cursor = 0;
+    const usable = segments.filter(s =>
+      Number.isFinite(Number(s.start)) &&
+      Number.isFinite(Number(s.end)) &&
+      Number(s.end) > Number(s.start)
+    ).map(s => ({
+      start: Number(s.start),
+      end: Number(s.end),
+      weight: Math.max(1, Array.from(compact(String(s.text || ""))).length)
+    })).sort((a, b) => a.start - b.start);
 
-    for (const line of lyrics) {
-      const needle = matchChars(line);
-      if (needle.length < 3) {
-        comparison.push({ text: line, match: null });
-        continue;
-      }
-      let best = null;
-      const searchEnd = Math.min(usable.length, cursor + 48);
-      for (let i = cursor; i < searchEnd; i++) {
-        let chars = [];
-        let timing = [];
-        const candidateEnd = Math.min(usable.length, i + 12);
-        for (let j = i; j < candidateEnd; j++) {
-          const segment = usable[j];
-          const part = matchChars(segment.text);
-          const duration = Number(segment.end) - Number(segment.start);
-          for (let k = 0; k < part.length; k++) {
-            chars.push(part[k]);
-            timing.push({
-              start: Number(segment.start) + duration * (k / part.length),
-              end: Number(segment.start) + duration * ((k + 1) / part.length),
-              segmentIndex: j
-            });
-          }
-          if (!chars.length) continue;
-          const found = bestSubstringMatch(needle, chars);
-          if (found && (!best || found.score > best.score)) {
-            const first = timing[found.start];
-            const last = timing[Math.max(found.start, found.end - 1)];
-            best = {
-              score: found.score,
-              start: first.start,
-              end: last.end,
-              next: last.segmentIndex + 1
-            };
-          }
-          if (best && best.score >= 0.98) break;
-        }
-        if (best && best.score >= 0.98) break;
-      }
-
-      const threshold = hasCjk(line) ? 0.62 : 0.70;
-      if (best && best.score >= threshold) {
-        const match = {
-          text: line,
-          start: best.start,
-          end: Math.max(best.end, best.start + 0.8),
-          confidence: best.score
-        };
-        aligned.push(match);
-        comparison.push({ text: line, match });
-        cursor = Math.max(cursor, best.next);
-      } else {
-        comparison.push({ text: line, match: null, confidence: best?.score || 0 });
-      }
+    if (!usable.length || !lyrics.length) {
+      return { aligned: [], comparison: lyrics.map(text => ({ text, match: null })), segmentCount: 0 };
     }
-    return { aligned, comparison, segmentCount: usable.length };
+
+    const totalSegmentWeight = usable.reduce((sum, segment) => sum + segment.weight, 0);
+    const totalLyricWeight = lyrics.reduce((sum, line) =>
+      sum + Math.max(1, Array.from(compact(line)).length), 0);
+
+    function timeAtProgress(progress) {
+      const target = Math.max(0, Math.min(totalSegmentWeight, progress * totalSegmentWeight));
+      let consumed = 0;
+      for (const segment of usable) {
+        const next = consumed + segment.weight;
+        if (target <= next) {
+          const fraction = Math.max(0, Math.min(1, (target - consumed) / segment.weight));
+          return segment.start + (segment.end - segment.start) * fraction;
+        }
+        consumed = next;
+      }
+      return usable[usable.length - 1].end;
+    }
+
+    let consumedLyricWeight = 0;
+    const aligned = lyrics.map(text => {
+      const weight = Math.max(1, Array.from(compact(text)).length);
+      const startProgress = consumedLyricWeight / totalLyricWeight;
+      consumedLyricWeight += weight;
+      const endProgress = consumedLyricWeight / totalLyricWeight;
+      const start = timeAtProgress(startProgress);
+      const end = timeAtProgress(endProgress);
+      return {
+        text,
+        start,
+        end: Math.max(end, start + 0.25),
+        timingMethod: "ordered-whisper-segments"
+      };
+    });
+
+    return {
+      aligned,
+      comparison: aligned.map(match => ({ text: match.text, match, timingOnly: true })),
+      segmentCount: usable.length
+    };
   }
 
   function ensureOverlay() {
@@ -224,8 +215,8 @@
       const item = document.createElement("p");
       const state = document.createElement("span");
       state.textContent = row.match
-        ? "Matched · " + row.match.start.toFixed(1) + "s · "
-        : "Not matched · ";
+        ? "Timed · " + row.match.start.toFixed(1) + "s · "
+        : "No timing · ";
       const lyric = document.createElement("span");
       lyric.textContent = row.text;
       item.append(state, lyric);
@@ -255,7 +246,7 @@
     syncedVideoId = videoId;
     ensureOverlay();
     renderPreview(result.aligned);
-    setStatus("Assigned timestamps to " + result.aligned.length + " of " + lyrics.length + " original lyric lines using Whisper timing (audio source: " + (data.audioSource || "unknown") + "). Only your supplied lyrics are displayed; play the video.");
+    setStatus("Assigned Whisper-based timing to " + result.aligned.length + " of " + lyrics.length + " original lyric lines. Text matching is not required; only your supplied lyrics are displayed (audio source: " + (data.audioSource || "unknown") + "). Play the video.");
     if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
   }
 
