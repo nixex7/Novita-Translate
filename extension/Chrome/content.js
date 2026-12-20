@@ -20,7 +20,7 @@
     "<header><strong>Novita · Auto-sync Lyrics</strong><button id='novita-auto-close' type='button' aria-label='Close'>×</button></header>" +
     "<p id='novita-auto-video'></p><label for='novita-auto-input'>Paste original lyrics</label>" +
     "<textarea id='novita-auto-input' rows='7' placeholder='Paste one lyric line per row…'></textarea>" +
-    "<button id='novita-auto-transcribe' type='button'>Transcribe with Cloudflare Whisper</button>" +
+    "<button id='novita-auto-transcribe' type='button'>Find audio and synchronize lyrics</button>" +
     "<p id='novita-auto-status' role='status'>Sign in to your Novita account in the extension and configure its Cloudflare Worker URL. No subtitles, CC, microphone, or manual audio upload are used.</p>" +
     "<div id='novita-auto-preview'></div></section>";
   document.documentElement.appendChild(root);
@@ -105,7 +105,7 @@
     if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const button = $("novita-auto-transcribe");
     button.disabled = true;
-    setStatus("Connecting to your Novita Worker and resolving an authorized audio source…");
+    setStatus("Trying the configured audio and transcription providers automatically…");
     try {
       const [settings, local] = await Promise.all([
         chrome.storage.sync.get({ novitaApiBase: "" }),
