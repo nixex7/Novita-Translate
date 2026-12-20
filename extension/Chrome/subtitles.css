@@ -1,4 +1,4 @@
-#novita-autosync{position:fixed;right:12px;bottom:76px;z-index:2147483646;font:12px Arial,sans-serif;color:#222}
+#novita-autosync{position:fixed;right:12px;top:76px;bottom:auto;z-index:2147483646;font:12px Arial,sans-serif;color:#222}
 #novita-auto-toggle,#novita-auto-panel button{border:0;border-radius:7px;padding:7px 10px;background:#2457a7;color:#fff;cursor:pointer}#novita-auto-toggle{width:34px;height:34px;padding:0;border-radius:50%;font-size:17px;box-shadow:0 2px 8px #0005}#novita-auto-panel .novita-auto-header-actions{display:flex;gap:5px;align-items:center}#novita-auto-panel #novita-auto-hide-controls{font-size:10px;padding:5px 7px;background:#52657f}
 #novita-auto-panel{width:320px;max-height:70vh;overflow:auto;margin-top:8px;padding:14px;background:#fff;border:1px solid #ccd4e0;border-radius:12px;box-shadow:0 5px 24px #0004}
 #novita-auto-panel[hidden]{display:none}
