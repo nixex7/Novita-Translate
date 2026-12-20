@@ -21,14 +21,14 @@ jobs:
           fetch-depth: 0
       - name: Download recovered v1.8.6 source artifact
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 50655013558 -R "\${GITHUB_REPOSITORY}" -n novita-translate-v1.8.6-corrected-packages -D /tmp/novita-artifact
+          gh run download 50655013558 -R "${GITHUB_REPOSITORY}" -n novita-translate-v1.8.6-corrected-packages -D /tmp/novita-artifact
           mkdir -p /tmp/novita-source
           unzip -q /tmp/novita-artifact/novita-translate-v1.8.6-corrected-packages.zip 'recovered/*' -d /tmp/novita-source
       - name: Create source branch and implement Whisper button
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           BRANCH="feature/youtube-transcription-whisper"
@@ -43,7 +43,7 @@ jobs:
               shutil.copytree(source/browser/browser, dst, dirs_exist_ok=True)
               p = dst/'manifest.json'
               m = p.read_text().replace('"version": "1.8.5"', '"version": "1.8.7"')
-              m = m.replace('"https://www.youtube.com/*",', '"https://www.youtube.com/*",\\n    "https://*.workers.dev/*",')
+              m = m.replace('"https://www.youtube.com/*",', '"https://www.youtube.com/*",\n    "https://*.workers.dev/*",')
               p.write_text(m)
               p = dst/'content.js'
               s = p.read_text()
