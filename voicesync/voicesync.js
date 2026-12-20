@@ -36,22 +36,11 @@
 
   function say(message) { if (status) status.textContent = message; }
 
-  async function requestLocalPermission() {
-    const origin = 'http://127.0.0.1:8000/*';
-    try {
-      if (browserApi?.permissions?.contains && await browserApi.permissions.contains({origins:[origin]})) return true;
-      if (browserApi?.permissions?.request) return await browserApi.permissions.request({origins:[origin]});
-    } catch (e) { console.warn('[VoiceSync] Host permission:', e); }
-    return false;
-  }
-
   async function start() {
     if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) {
       say('This browser does not support tab-audio capture in this setup.');
       return;
     }
-    const allowed = await requestLocalPermission();
-    if (!allowed) { say('Allow access to the local Faster-Whisper service to continue.'); return; }
     try {
       const settings = await browserApi.storage.sync.get({sourceLanguage:'auto',engine:'mymemory'});
       sourceLanguage = settings.sourceLanguage || 'auto';
