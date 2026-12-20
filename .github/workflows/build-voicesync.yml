@@ -1,0 +1,68 @@
+name: Build VoiceSync browser packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download recovered v1.8.6 browser packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p downloads packages
+          gh release download v1.8.6 --repo "${GITHUB_REPOSITORY}" --dir downloads \
+            --pattern "Novita-Translate-Chrome-v1.8.6-corrected.1.zip" \
+            --pattern "Novita-Translate-Edge-v1.8.6-corrected.zip" \
+      - name: Inject VoiceSync into Chrome and Edge packages
+        run: |
+          python - <<'PY'
+          import json, pathlib, shutil, zipfile
+          root = pathlib.Path("packages")
+          assets = {
+              "Chrome": "Novita-Translate-Chrome-v1.8.6-corrected.1.zip",
+              "Edge": "Novita-Translate-Edge-v1.8.6-corrected.zip",
+          }
+          for browser, archive in assets.items():
+              folder = root / browser
+              folder.mkdir(parents=True, exist_ok=True)
+              with zipfile.ZipFile(pathlib.Path("downloads") / archive) as z:
+                  z.extractall(folder)
+              manifests = list(folder.rglob("manifest.json"))
+              if len(manifests) != 1:
+                  raise RuntimeError(f"{browser}: expected one manifest, got {len(manifests)}")
+              manifest_path = manifests[0]
+              extension_dir = manifest_path.parent
+              shutil.copy2("voicesync/voicesync.js", extension_dir / "voicesync.js")
+              data = json.loads(manifest_path.read_text(encoding="utf-8"))
+              data.setdefault("host_permissions", [])
+              for host in ("http://127.0.0.1:8000/*", "http://localhost:8000/*"):
+                  if host not in data["host_permissions"]:
+                      data["host_permissions"].append(host)
+              for item in data.get("content_scripts", []):
+                  if "https://www.youtube.com/*" in item.get("matches", []):
+                      scripts = item.setdefault("js", [])
+                      if "voicesync.js" not in scripts:
+                          scripts.append("voicesync.js")
+              manifest_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Build ZIP packages
+        run: |
+          for browser in Chrome Edge; do
+            cd "packages/$browser"
+            zip -qr "../../Novita-Translate-$browser.zip" .
+            cd ../..
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-voicesync-browser-packages
+          path: |
+            Novita-Translate-Chrome.zip
+            Novita-Translate-Edge.zip
+          if-no-files-found: error
+          retention-days: 90
