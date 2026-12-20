@@ -8,7 +8,7 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "novita-translate-auth"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "50c09695-c6c1-441f-807d-eebfa39cb3b1"
 
 [vars]
 ALLOWED_ORIGINS = "REPLACE_WITH_EXACT_EXTENSION_ORIGINS"
