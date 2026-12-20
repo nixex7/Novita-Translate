@@ -1,0 +1,28 @@
+name: Build VoiceSync browser packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        browser: [Chrome, Edge, Firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify VoiceSync files
+        run: |
+          test -f ${{ matrix.browser }}/manifest.json
+          test -f ${{ matrix.browser }}/voicesync.js
+      - name: Package extension
+        run: |
+          cd ${{ matrix.browser }}
+          zip -r ../Novita-Translate-${{ matrix.browser }}.zip . -x "*.DS_Store"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Novita-Translate-${{ matrix.browser }}
+          path: Novita-Translate-${{ matrix.browser }}.zip
