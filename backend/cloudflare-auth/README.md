@@ -27,13 +27,14 @@ The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route.
 4. Verify sender domain with Resend and set `FROM_EMAIL` to that sender.
 5. Set `ALLOWED_ORIGINS` to exact production extension origins.
 6. Set `AUDIO_SOURCE_HOSTS` to exact trusted hostnames serving authorized audio files.
-7. Configure Workers AI binding and deploy with `npx wrangler deploy`.
+7. Set the resolver credential with `npx wrangler secret put AUDIO_RESOLVER_TOKEN`.\n8. Configure Workers AI binding and deploy with `npx wrangler deploy`.
 
 ## API
 - POST `/v1/auth/request-code`: email
 - POST `/v1/auth/verify-code`: email and six-digit code
 - GET `/v1/credits`: bearer token
-- POST `/v1/transcriptions/audio-url`: bearer token and an approved direct `audioUrl`\n- POST `/v1/transcriptions/youtube`: bearer token and detected `videoId`; resolves authorized audio, then calls Cloudflare Whisper
+- POST `/v1/transcriptions/audio-url`: bearer token and an approved direct `audioUrl`
+- POST `/v1/transcriptions/youtube`: bearer token and detected `videoId`; resolves authorized audio, then calls Cloudflare Whisper
 - POST `/v1/auth/logout`: bearer token
 
 ## Not yet complete
