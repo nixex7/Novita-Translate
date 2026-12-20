@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { transcribeApprovedAudio, transcribeYouTubeVideo } from "./transcription.js";
+import worker from "./worker.js";
 
 const videoId = "abcdefghijk";
 const request = () => new Request("https://worker.example/v1/transcriptions/youtube", {
@@ -145,4 +146,15 @@ test("approved audio endpoint fails clearly when Workers AI is not configured", 
   }), {}, { id: 1 });
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /binding is not configured/);
+});
+
+
+test("email authentication refuses to run without a strong AUTH_SECRET", async () => {
+  const request = new Request("https://worker.example/v1/auth/request-code", {
+    method: "POST", headers: { "content-type": "application/json", origin: "chrome-extension://test" },
+    body: JSON.stringify({ email: "user@example.com" })
+  });
+  const response = await worker.fetch(request, { ALLOWED_ORIGINS: "chrome-extension://test" });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /AUTH_SECRET/);
 });
