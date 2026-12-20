@@ -88,3 +88,70 @@ export async function transcribeApprovedAudio(request, env, user) {
     return json({ error: "Transcription failed.", detail: error.message }, 502);
   }
 }
+
+
+async function resolveAuthorizedAudio(videoId, env) {
+  const endpoint = String(env.AUDIO_RESOLVER_URL || "").trim();
+  const secret = String(env.AUDIO_RESOLVER_TOKEN || "");
+  if (!endpoint || !secret) {
+    throw new Error("No authorized YouTube audio resolver is configured on this Worker.");
+  }
+  let resolverUrl;
+  try { resolverUrl = new URL(endpoint); } catch { throw new Error("The configured audio resolver URL is invalid."); }
+  if (resolverUrl.protocol !== "https:" || resolverUrl.username || resolverUrl.password) {
+    throw new Error("The configured audio resolver must use public HTTPS.");
+  }
+  const response = await fetch(resolverUrl.toString(), {
+    method: "POST",
+    redirect: "error",
+    headers: {
+      "content-type": "application/json",
+      "authorization": "Bearer " + secret,
+      "accept": "application/json"
+    },
+    body: JSON.stringify({ videoId })
+  });
+  if (!response.ok) throw new Error("The authorized audio resolver returned HTTP " + response.status + ".");
+  const data = await response.json().catch(() => null);
+  const audioUrl = String(data?.audioUrl || "").trim();
+  if (!audioUrl || audioUrl.length > 2048) throw new Error("The authorized resolver did not return a valid audioUrl.");
+  return audioUrl;
+}
+
+async function runWhisper(audio, env) {
+  const result = await env.AI.run(MODEL, {
+    audio: encodeBase64(audio.bytes),
+    task: "transcribe"
+  });
+  if (!result || typeof result.text !== "string") throw new Error("Whisper returned an invalid response.");
+  return {
+    ok: true,
+    model: MODEL,
+    transcript: result.text,
+    segments: Array.isArray(result.segments) ? result.segments : [],
+    vtt: typeof result.vtt === "string" ? result.vtt : null
+  };
+}
+
+export async function transcribeYouTubeVideo(request, env, user) {
+  if (!env.AI) return json({ error: "Cloudflare Workers AI binding is not configured." }, 503);
+  if (!env.AUDIO_SOURCE_HOSTS) return json({ error: "No approved audio source hosts are configured." }, 503);
+  const payload = await request.json().catch(() => null);
+  const videoId = String(payload?.videoId || "").trim();
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return json({ error: "A valid YouTube video ID is required." }, 400);
+
+  let audio;
+  try {
+    const audioUrl = await resolveAuthorizedAudio(videoId, env);
+    audio = await fetchApprovedAudio(audioUrl, env.AUDIO_SOURCE_HOSTS);
+  } catch (error) {
+    return json({ error: error.message }, 422);
+  }
+
+  try {
+    const result = await runWhisper(audio, env);
+    return json({ ...result, videoId });
+  } catch (error) {
+    return json({ error: "Cloudflare Whisper transcription failed.", detail: error.message }, 502);
+  }
+}
