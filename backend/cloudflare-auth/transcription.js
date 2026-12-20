@@ -58,7 +58,6 @@ async function fetchApprovedAudio(rawUrl, configuredHosts) {
 }
 
 export async function transcribeApprovedAudio(request, env, user) {
-  if (!env.AI) return json({ error: "Cloudflare Workers AI binding is not configured." }, 503);
   const payload = await request.json().catch(() => null);
   const audioUrl = String(payload?.audioUrl || "").trim();
   if (!audioUrl || audioUrl.length > 2048) return json({ error: "Provide a valid approved audioUrl." }, 400);
