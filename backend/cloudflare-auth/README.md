@@ -8,7 +8,7 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 - Hashed bearer sessions, 30-day expiry.
 - 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
 - Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo`.
-- Automatic audio extraction fallback chain: Firecrawl → Samplecut → YouTube to Mp4/Mp3 (OpenAPIs on RapidAPI).
+- Automatic audio extraction fallback chain: Firecrawl → Samplecut. RapidAPI is deferred and is not part of the active code path.
 - Direct audio URL fetching validates HTTPS hosts, redirects, content type, and caps input at 10 MB.
 - No fixed 250-credit transcription fee is applied.
 
@@ -22,7 +22,7 @@ The extension detects the current YouTube video ID and accepts pasted original l
 
 1. **Firecrawl** — POST `https://api.firecrawl.dev/v2/scrape` with `formats: ["audio"]`. The API returns a signed Google Cloud Storage MP3 URL. Audio extraction costs 5 credits per video page. The published free tier is 1,000 credits/month, so the theoretical ceiling is about 200 audio extractions/month before other usage and rate limits.
 2. **Samplecut** — POST `https://api.samplecut.app/v1/downloads` with `response: "file"`; the Worker receives MP3 bytes directly. No API key is required. Its published anonymous limit is 10 calls per 10 minutes per source IP, videos up to 60 minutes, and availability is best-effort without an SLA. The optional `SAMPLECUT_API_KEY` can be used if Samplecut issues a key with its own limits.
-3. **YouTube to Mp4/Mp3 by OpenAPIs (RapidAPI)** — GET `https://youtube-to-mp4-mp3.p.rapidapi.com/api/audio-info?url=...` with the `X-RapidAPI-Key` and `X-RapidAPI-Host` headers. The published endpoint returns audio information in JSON; the Worker searches the response for a direct audio/download URL and downloads it. Its Basic plan currently advertises 100 requests/day and a 10,240 MB/month bandwidth allowance, then $0.001/MB; review RapidAPI's current terms and charges before enabling it.
+RapidAPI is intentionally deferred for a later update. It is not called by the Worker and requires no key or download-host configuration at this stage.
 
 If one extraction provider fails, the Worker tries the next. Only after audio bytes are obtained does it call Cloudflare Whisper once. The response reports `audioSource` and `providersTried`. If all sources fail, the Worker returns `ALL_AUDIO_PROVIDERS_FAILED` and does not pretend transcription succeeded.
 
@@ -30,18 +30,14 @@ If one extraction provider fails, the Worker tries the next. Only after audio by
 
 - `FIRECRAWL_API_KEY` — optional; Firecrawl documents limited unauthenticated access and uses this key for higher rate limits.
 - `SAMPLECUT_API_KEY` — optional; Samplecut's anonymous API can be used without a key.
-- `RAPIDAPI_KEY` — required to use the RapidAPI fallback.
-- `RAPIDAPI_HOST` — optional; defaults to `youtube-to-mp4-mp3.p.rapidapi.com`.
-- `RAPIDAPI_AUDIO_HOSTS` — comma-separated exact hostnames (or explicit `*.domain` entries) allowed for the direct download URL returned by RapidAPI. This is intentionally required to prevent the Worker from fetching arbitrary URLs.
-- `AUDIO_SOURCE_HOSTS` — retained for the separate `/v1/transcriptions/audio-url` endpoint and may also be included in the RapidAPI download allowlist.
+- `AUDIO_SOURCE_HOSTS` — approved hostnames for the separate `/v1/transcriptions/audio-url` endpoint.
 
 Set credentials as Worker secrets (only when you have them):
 ```sh
 npx wrangler secret put FIRECRAWL_API_KEY
-npx wrangler secret put RAPIDAPI_KEY
 npx wrangler secret put SAMPLECUT_API_KEY
 ```
-Set `RAPIDAPI_AUDIO_HOSTS` as a non-secret value in `wrangler.toml` under `[vars]`, replacing its placeholder with the exact download hostname observed in the RapidAPI response. `RAPIDAPI_HOST` is optional and defaults to the OpenAPIs host shown above. Never put provider credentials in extension files or `wrangler.toml`.
+Never put provider credentials in extension files or `wrangler.toml`. RapidAPI setup will be documented when that provider is added later.
 
 ### Important limits and authorization
 
@@ -49,7 +45,6 @@ Set `RAPIDAPI_AUDIO_HOSTS` as a non-secret value in `wrangler.toml` under `[vars
 - Provider availability is not guaranteed. YouTube may block a source, a provider may change its response, and free quotas/rate limits can change.
 - The Worker currently accepts at most 10 MB of audio for Whisper. Long or high-bitrate audio may exceed this limit; no automatic chunking is implemented.
 - Samplecut's anonymous limit is per source IP. Requests from a shared Cloudflare Worker egress IP can therefore share that allowance.
-- RapidAPI's documented `audio-info` endpoint response may vary. If it does not return a direct audio/download URL, the Worker will mark that provider as failed and continue/return the provider diagnostics.
 - Firecrawl signed audio URLs expire; the Worker fetches them immediately and does not store the URL.
 
 ## Setup
@@ -76,9 +71,9 @@ Do not deploy this Worker until the operator has configured the required secrets
 
 ## Not yet complete
 
-- Live provider tests with actual Firecrawl and RapidAPI credentials; no provider account/key has been configured in this repository.
+- Live provider tests with Firecrawl and Samplecut; neither provider has been verified end-to-end from this repository.
 - End-to-end testing against content the operator is authorized to process.
-- Confirming RapidAPI's live `audio-info` response schema and the actual download hostname for the subscribed account.
+- RapidAPI integration is deferred to a later update.
 - Safe audio chunking or a supported long-audio workflow; the current direct-audio limit is 10 MB.
 - Global AI budget guard, measured rate limits, and production abuse controls.
 - Deployment and browser testing. This Worker is not deployed.
