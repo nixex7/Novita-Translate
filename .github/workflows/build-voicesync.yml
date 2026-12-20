@@ -19,7 +19,6 @@ jobs:
           gh release download v1.8.6 --repo "${GITHUB_REPOSITORY}" --dir downloads \
             --pattern "Novita-Translate-Chrome-v1.8.6-corrected.1.zip" \
             --pattern "Novita-Translate-Edge-v1.8.6-corrected.zip" \
-            --pattern "Novita-Translate-Firefox-v1.8.6-corrected.zip"
       - name: Inject VoiceSync into Chrome and Edge packages
         run: |
           python - <<'PY'
@@ -65,6 +64,5 @@ jobs:
           path: |
             Novita-Translate-Chrome.zip
             Novita-Translate-Edge.zip
-            Novita-Translate-Firefox.zip
           if-no-files-found: error
           retention-days: 90
