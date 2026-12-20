@@ -64,17 +64,16 @@ Then run `npx wrangler dev`. Request a verification code and read the one-time c
 
 These flags are deliberately required together. The console provider refuses to run if either development flag is missing or if `APP_ENV` is not `development`. Do not add these values to production Worker variables or commit `.dev.vars`. This mode is for local development only; it does not send real email and is not a production authentication solution.
 
-## Setup
+## Production setup (email provider intentionally deferred)
 
-1. Create D1 and replace `database_id` in `wrangler.toml`.
-2. Apply schema: `npx wrangler d1 execute novita-translate-auth --remote --file=schema.sql`.
-3. Set secrets: `npx wrangler secret put AUTH_SECRET` and `npx wrangler secret put RESEND_API_KEY`.
-4. Verify sender domain with Resend and set `FROM_EMAIL` to that sender.
-5. Set `ALLOWED_ORIGINS` to exact production extension origins.
-6. Configure the Workers AI binding.
-7. Add provider secrets/allowlists as described above.
-8. Deploy only after configuring rate limits, budget guards, D1, Resend, and testing the extraction chain.
+1. Confirm the existing D1 database and schema; do not recreate them.
+2. Set a strong `AUTH_SECRET` as a Worker secret.
+3. Set `ALLOWED_ORIGINS` to exact production extension origins.
+4. Configure the Workers AI binding and approved audio-source hosts.
+5. Choose a transactional email API only when ready; it should use a server-side API token and verified sender identity, not credentials to a personal inbox.
+6. Finish global AI budget guards, abuse controls, and provider tests before any deployment.
 
+The Worker is not ready for production while email delivery and the remaining launch blockers are unconfigured. Do not deploy it yet.
 Do not deploy this Worker until the operator has configured the required secrets and verified provider behavior.
 
 ## First end-to-end test (Chrome)
