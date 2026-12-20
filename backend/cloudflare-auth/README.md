@@ -7,7 +7,7 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 - Resend email adapter; configure a verified sender.
 - Hashed bearer sessions, 30-day expiry.
 - 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
-- Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo` for direct audio files served by administrator-approved HTTPS hosts.
+- Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo` for audio resolved by an administrator-configured, authorized provider and served by administrator-approved HTTPS hosts.
 - Audio URL fetching validates redirects and content type and caps input at 10 MB.
 - No fixed 250-credit transcription fee is applied.
 
@@ -18,7 +18,7 @@ The extension detects the open YouTube video and accepts pasted original lyrics.
 
 **Important limitation:** Whisper requires audio bytes. A YouTube watch URL is not a direct audio file, and this Worker does not extract audio from arbitrary YouTube videos. Do not add undocumented scraping, stream extraction, proxying, or protection bypasses. YouTube's official caption-download API requires permission to edit the video's captions and is not a solution for arbitrary public videos.
 
-To complete automatic sync for videos without subtitles, a separately licensed or otherwise authorized server-side audio-source provider must be selected and connected to the Worker. That connector is not configured or implemented yet. Until then, the extension must report that transcription cannot start rather than fabricate timestamps. No CC capture, microphone, tab capture, or user audio upload is used.
+The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route. It sends the detected 11-character video ID to an administrator-configured resolver (`AUDIO_RESOLVER_URL`), authenticates with `AUDIO_RESOLVER_TOKEN`, expects JSON `{ "audioUrl": "https://..." }`, validates that URL against `AUDIO_SOURCE_HOSTS`, fetches the audio, and sends the bytes to Cloudflare Whisper. The resolver must be a provider you are authorized to use for this purpose and must return a direct audio URL; this project does not include or endorse a YouTube scraper or undocumented extractor. No provider is selected or configured yet, so the new route will return a clear unavailable error until an eligible provider and its credentials are supplied. The extension then matches Whisper's timestamped segments against the pasted lyric lines and displays only sufficiently confident matches; it does not invent timestamps. No CC capture, microphone, tab capture, or user audio upload is used.
 
 ## Setup
 1. Create D1 and replace `database_id` in `wrangler.toml`.
@@ -33,7 +33,7 @@ To complete automatic sync for videos without subtitles, a separately licensed o
 - POST `/v1/auth/request-code`: email
 - POST `/v1/auth/verify-code`: email and six-digit code
 - GET `/v1/credits`: bearer token
-- POST `/v1/transcriptions/audio-url`: bearer token and an approved direct `audioUrl`
+- POST `/v1/transcriptions/audio-url`: bearer token and an approved direct `audioUrl`\n- POST `/v1/transcriptions/youtube`: bearer token and detected `videoId`; resolves authorized audio, then calls Cloudflare Whisper
 - POST `/v1/auth/logout`: bearer token
 
 ## Not yet complete
