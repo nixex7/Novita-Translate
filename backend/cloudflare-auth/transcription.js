@@ -1,5 +1,4 @@
 const MODEL = "@cf/openai/whisper-large-v3-turbo";
-const CREDIT_COST = 250;
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
   "audio/mpeg", "audio/mp3", "audio/mp4", "audio/m4a", "audio/wav",
@@ -34,7 +33,6 @@ async function fetchApprovedAudio(rawUrl, configuredHosts) {
     throw new Error("This audio source is not approved by the server administrator.");
   }
 
-  // Redirects are validated at every hop to prevent an approved host redirecting to an untrusted target.
   for (let hop = 0; hop <= 2; hop++) {
     const response = await fetch(url.toString(), { redirect: "manual", headers: { accept: "audio/*,video/mp4" } });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
@@ -59,22 +57,6 @@ async function fetchApprovedAudio(rawUrl, configuredHosts) {
   throw new Error("Could not resolve the approved audio source.");
 }
 
-async function reserveCredits(db, userId) {
-  const today = new Date().toISOString().slice(0, 10);
-  await db.prepare("INSERT OR IGNORE INTO daily_credits(user_id,day,granted,spent) VALUES(?,?,10000,0)")
-    .bind(userId, today).run();
-  const result = await db.prepare(
-    "UPDATE daily_credits SET spent=spent+? WHERE user_id=? AND day=? AND spent+?<=granted"
-  ).bind(CREDIT_COST, userId, today, CREDIT_COST).run();
-  if (!result.meta?.changes) return null;
-  return today;
-}
-
-async function refundCredits(db, userId, day) {
-  await db.prepare("UPDATE daily_credits SET spent=MAX(0,spent-?) WHERE user_id=? AND day=?")
-    .bind(CREDIT_COST, userId, day).run();
-}
-
 export async function transcribeApprovedAudio(request, env, user) {
   if (!env.AI) return json({ error: "Cloudflare Workers AI binding is not configured." }, 503);
   if (!env.AUDIO_SOURCE_HOSTS) return json({ error: "No approved audio source hosts are configured." }, 503);
@@ -89,9 +71,6 @@ export async function transcribeApprovedAudio(request, env, user) {
     return json({ error: error.message }, 422);
   }
 
-  const creditDay = await reserveCredits(env.DB, user.id);
-  if (!creditDay) return json({ error: "Daily Novita transcription credits exhausted." }, 429);
-
   try {
     const result = await env.AI.run(MODEL, {
       audio: encodeBase64(audio.bytes),
@@ -103,11 +82,9 @@ export async function transcribeApprovedAudio(request, env, user) {
       model: MODEL,
       transcript: result.text,
       segments: Array.isArray(result.segments) ? result.segments : [],
-      vtt: typeof result.vtt === "string" ? result.vtt : null,
-      creditsCharged: CREDIT_COST
+      vtt: typeof result.vtt === "string" ? result.vtt : null
     });
   } catch (error) {
-    await refundCredits(env.DB, user.id, creditDay);
-    return json({ error: "Transcription failed; credits were refunded.", detail: error.message }, 502);
+    return json({ error: "Transcription failed.", detail: error.message }, 502);
   }
 }
