@@ -108,3 +108,37 @@
 .novita-transcription-time{flex:0 0 50px;border:0;border-radius:5px;background:#263b63;color:#dce8ff;padding:3px;cursor:pointer}
 .novita-transcription-words{display:flex;flex-direction:column;gap:3px;min-width:0}
 .novita-transcription-words strong{color:#fff}.novita-transcription-words small{color:#aebbd0}
+
+/* Compact control for hiding the four video action buttons. */
+.ytsub-controls-toggle {
+  appearance: none;
+  min-width: 34px;
+  min-height: 34px;
+  border: 1px solid rgba(255,255,255,.28);
+  border-radius: 999px;
+  padding: 6px 11px;
+  background: rgba(28,42,66,.96);
+  color: #fff;
+  font: 600 11px/1.2 Arial, sans-serif;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.28);
+}
+.ytsub-controls-toggle:hover { background: #365a98; }
+.ytsub-controls-toggle:focus-visible { outline: 2px solid #a9c7ff; outline-offset: 2px; }
+.ytsub-button-group {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+.ytsub-button-group[hidden] { display: none !important; }
+.ytsub-controls-collapsed {
+  width: auto;
+  min-width: 0;
+  padding: 5px;
+  border-radius: 999px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
