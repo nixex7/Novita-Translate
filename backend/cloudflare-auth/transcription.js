@@ -123,47 +123,6 @@ async function fromSamplecut(videoId, env) {
   throw new Error("Samplecut retry limit reached.");
 }
 
-function findAudioUrl(value, depth = 0) {
-  if (!value || depth > 6) return null;
-  if (Array.isArray(value)) {
-    for (const item of value) { const found = findAudioUrl(item, depth + 1); if (found) return found; }
-    return null;
-  }
-  if (typeof value !== "object") return null;
-  for (const [key, item] of Object.entries(value)) {
-    if (typeof item === "string" && /(audio|download|file|url|link)/i.test(key) && /^https:\/\//i.test(item)) {
-      try {
-        const url = new URL(item);
-        if (url.hostname !== "youtube.com" && !url.hostname.endsWith(".youtube.com") && url.hostname !== "youtu.be" && !url.hostname.endsWith(".youtu.be") && !url.hostname.endsWith(".rapidapi.com")) return item;
-      } catch {}
-    }
-  }
-  for (const item of Object.values(value)) {
-    if (item && typeof item === "object") { const found = findAudioUrl(item, depth + 1); if (found) return found; }
-  }
-  return null;
-}
-async function fromRapidApi(videoId, env) {
-  const key = String(env.RAPIDAPI_KEY || "").trim();
-  if (!key) throw new Error("RAPIDAPI_KEY is not configured.");
-  const host = String(env.RAPIDAPI_HOST || "youtube-to-mp4-mp3.p.rapidapi.com").trim();
-  if (!/^[a-z0-9.-]+$/i.test(host)) throw new Error("RAPIDAPI_HOST is invalid.");
-  const endpoint = "https://" + host + "/api/audio-info?url=" + encodeURIComponent(youtubeUrl(videoId));
-  const response = await fetch(endpoint, {
-    headers: { "x-rapidapi-key": key, "x-rapidapi-host": host, accept: "application/json,audio/*" },
-    signal: AbortSignal.timeout(60000)
-  });
-  const type = (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-  if (AUDIO_TYPES.has(type)) return await readAudioResponse(response, "RapidAPI");
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error("RapidAPI returned HTTP " + response.status + ": " + String(payload?.message || payload?.error || "Request failed."));
-  const audioUrl = findAudioUrl(payload);
-  if (!audioUrl) throw new Error("RapidAPI audio-info returned no direct audio/download URL.");
-  const hosts = [env.RAPIDAPI_AUDIO_HOSTS || "", env.AUDIO_SOURCE_HOSTS || ""].filter(Boolean).join(",");
-  if (!hosts) throw new Error("Set RAPIDAPI_AUDIO_HOSTS to the trusted download hostname returned by RapidAPI.");
-  return await fetchAudioUrl(audioUrl, hosts, "RapidAPI");
-}
-
 async function runWhisper(audio, env) {
   const result = await env.AI.run(MODEL, { audio: encodeBase64(audio.bytes), task: "transcribe" });
   if (!result || typeof result.text !== "string") throw new Error("Whisper returned an invalid response.");
@@ -193,8 +152,7 @@ export async function transcribeYouTubeVideo(request, env, user) {
 
   const providers = [
     ["Firecrawl", () => fromFirecrawl(videoId, env)],
-    ["Samplecut", () => fromSamplecut(videoId, env)],
-    ["YouTube MP3 API (RapidAPI)", () => fromRapidApi(videoId, env)]
+    ["Samplecut", () => fromSamplecut(videoId, env)]
   ];
   const providersTried = [];
   let audio = null;
