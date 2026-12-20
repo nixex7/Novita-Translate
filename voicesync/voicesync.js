@@ -6,7 +6,7 @@
   const API = 'http://127.0.0.1:8000/v1/audio/transcriptions';
   let stream = null, recorder = null, active = false, processing = false;
   let captureVideoStart = 0, nextChunkVideoStart = 0, chunkIndex = 0, sourceLanguage = 'auto', engine = 'mymemory';
-  let segments = [], overlay = null, status = null, button = null, timer = null, transcriptionQueue = Promise.resolve();
+  let segments = [], overlay = null, status = null, button = null, timer = null, rotateTimer = null, transcriptionQueue = Promise.resolve();
   const video = () => document.querySelector('.html5-video-player video');
   const browserApi = globalThis.chrome || globalThis.browser;
 
@@ -63,23 +63,35 @@
       chunkIndex = 0; segments = []; active = true;
       button.textContent = 'Stop VoiceSync';
       const audioOnly = new MediaStream(audioTracks);
-      recorder = new MediaRecorder(audioOnly, {mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm'});
-      recorder.addEventListener('dataavailable', event => {
-        if (event.data?.size) {
-          const offset = nextChunkVideoStart;
-          nextChunkVideoStart = video()?.currentTime || offset;
-          const index = chunkIndex++;
-          transcriptionQueue = transcriptionQueue.then(() => transcribeChunk(event.data, index, offset));
-        }
-      });
-      recorder.addEventListener('error', () => stop('Audio recording failed.'));
-      recorder.start(12000);
+      startRecorder(audioOnly);
       timer = setInterval(renderAtCurrentTime, 150);
       audioTracks[0].addEventListener('ended', () => stop('Shared tab audio ended.'));
       say('Listening to shared tab audio. Click Stop VoiceSync to finish.');
     } catch (error) {
       stop(error?.name === 'NotAllowedError' ? 'Capture cancelled. Nothing was recorded.' : (error?.message || 'Could not start capture.'));
     }
+  }
+
+  function startRecorder(audioOnly) {
+    if (!active) return;
+    const chunkOffset = video()?.currentTime || nextChunkVideoStart;
+    recorder = new MediaRecorder(audioOnly, {mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm'});
+    const currentRecorder = recorder;
+    currentRecorder.addEventListener('dataavailable', event => {
+      if (!event.data?.size) return;
+      const index = chunkIndex++;
+      transcriptionQueue = transcriptionQueue.then(() => transcribeChunk(event.data, index, chunkOffset));
+    });
+    currentRecorder.addEventListener('error', () => stop('Audio recording failed.'));
+    currentRecorder.addEventListener('stop', () => {
+      nextChunkVideoStart = video()?.currentTime || chunkOffset;
+      if (active) startRecorder(audioOnly);
+    }, {once:true});
+    currentRecorder.start();
+    if (rotateTimer) clearTimeout(rotateTimer);
+    rotateTimer = setTimeout(() => {
+      if (active && currentRecorder.state === 'recording') currentRecorder.stop();
+    }, 12000);
   }
 
   async function transcribeChunk(blob, index, videoOffset) {
@@ -123,7 +135,9 @@
   function stop(message) {
     active = false;
     if (timer) clearInterval(timer);
+    if (rotateTimer) clearTimeout(rotateTimer);
     timer = null;
+    rotateTimer = null;
     if (recorder && recorder.state !== 'inactive') {
       recorder.stop();
     }
