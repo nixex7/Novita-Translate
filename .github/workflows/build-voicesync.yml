@@ -20,7 +20,7 @@ jobs:
             --pattern "Novita-Translate-Chrome-v1.8.6-corrected.1.zip" \
             --pattern "Novita-Translate-Edge-v1.8.6-corrected.zip" \
             --pattern "Novita-Translate-Firefox-v1.8.6-corrected.zip"
-      - name: Inject VoiceSync into all browser packages
+      - name: Inject VoiceSync into Chrome and Edge packages
         run: |
           python - <<'PY'
           import json, pathlib, shutil, zipfile
@@ -28,7 +28,6 @@ jobs:
           assets = {
               "Chrome": "Novita-Translate-Chrome-v1.8.6-corrected.1.zip",
               "Edge": "Novita-Translate-Edge-v1.8.6-corrected.zip",
-              "Firefox": "Novita-Translate-Firefox-v1.8.6-corrected.zip",
           }
           for browser, archive in assets.items():
               folder = root / browser
@@ -55,7 +54,7 @@ jobs:
           PY
       - name: Build ZIP packages
         run: |
-          for browser in Chrome Edge Firefox; do
+          for browser in Chrome Edge; do
             cd "packages/$browser"
             zip -qr "../../Novita-Translate-$browser.zip" .
             cd ../..
