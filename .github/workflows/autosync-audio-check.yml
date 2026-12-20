@@ -10,6 +10,7 @@ on:
       - "backend/cloudflare-auth/package.json"
       - "backend/cloudflare-auth/worker.js"
       - "extension/Chrome/content.js"
+      - "extension/Chrome/popup.html"
       - ".github/workflows/autosync-audio-check.yml"
   workflow_dispatch:
 
@@ -27,6 +28,10 @@ jobs:
       - name: Run mocked audio-provider and Whisper integration tests
         working-directory: backend/cloudflare-auth
         run: npm test
+      - name: Ensure deferred RapidAPI is absent from active provider code
+        run: "! grep -En 'RAPIDAPI|RapidAPI' backend/cloudflare-auth/transcription.js"
+      - name: Check popup provider description
+        run: "! grep -En 'Tornado|Wordcab|Wyzie' extension/Chrome/popup.html"
       - name: Check Cloudflare transcription module syntax
         run: node --input-type=module --check < backend/cloudflare-auth/transcription.js
       - name: Check Worker module syntax
