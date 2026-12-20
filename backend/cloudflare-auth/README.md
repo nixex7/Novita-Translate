@@ -27,7 +27,8 @@ The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route.
 4. Verify sender domain with Resend and set `FROM_EMAIL` to that sender.
 5. Set `ALLOWED_ORIGINS` to exact production extension origins.
 6. Set `AUDIO_SOURCE_HOSTS` to exact trusted hostnames serving authorized audio files.
-7. Set the resolver credential with `npx wrangler secret put AUDIO_RESOLVER_TOKEN`.\n8. Configure Workers AI binding and deploy with `npx wrangler deploy`.
+7. Set the resolver credential with `npx wrangler secret put AUDIO_RESOLVER_TOKEN`.
+8. Configure Workers AI binding and deploy with `npx wrangler deploy`.
 
 ## API
 - POST `/v1/auth/request-code`: email
@@ -38,7 +39,6 @@ The Worker now exposes an authenticated `POST /v1/transcriptions/youtube` route.
 - POST `/v1/auth/logout`: bearer token
 
 ## Not yet complete
-- Authorized audio-source provider/resolver for YouTube video IDs.
-- Automatic call from the extension to Whisper.
-- Matching Whisper segments against pasted lyrics and rendering timed lyrics.
-- Worker deployment, global AI budget guard, and production abuse controls.
+- Selecting, licensing, and configuring an authorized audio-source provider/resolver for YouTube video IDs.
+- End-to-end provider testing and Worker deployment.
+- Global AI budget guard, measured rate limits, and production abuse controls.
