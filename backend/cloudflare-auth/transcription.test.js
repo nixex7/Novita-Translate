@@ -158,3 +158,23 @@ test("email authentication refuses to run without a strong AUTH_SECRET", async (
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /AUTH_SECRET/);
 });
+
+
+test("rejects a malformed Content-Length header without crashing the Worker", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/v1/auth/request-code", {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-length": "not-a-number" },
+    body: JSON.stringify({ email: "user@example.com" })
+  }), { AUTH_SECRET: "x".repeat(40), ALLOWED_ORIGINS: "*" });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /valid email/);
+});
+
+test("rejects JSON request bodies larger than 8 KB", async () => {
+  const large = JSON.stringify({ email: "user@example.com", padding: "x".repeat(9000) });
+  const response = await worker.fetch(new Request("https://worker.example/v1/auth/request-code", {
+    method: "POST", headers: { "content-type": "application/json" }, body: large
+  }), { AUTH_SECRET: "x".repeat(40), ALLOWED_ORIGINS: "*" });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /valid email/);
+});
