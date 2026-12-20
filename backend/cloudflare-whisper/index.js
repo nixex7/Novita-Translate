@@ -1,6 +1,6 @@
 const MODEL='@cf/openai/whisper-large-v3-turbo', MAX=10*1024*1024;
 const AUDIO=new Set(['audio/mpeg','audio/mp3','audio/mp4','audio/m4a','audio/wav','audio/x-wav','audio/webm','audio/ogg','audio/flac']);
-const okOrigin=o=>/^chrome-extension:\\/\\/[a-p]{32}$/.test(o)||/^moz-extension:\\/\\/[0-9a-f-]{36}$/.test(o);
+const okOrigin=o=>/^chrome-extension:\/\/[a-p]{32}$/.test(o)||/^moz-extension:\/\/[0-9a-f-]{36}$/.test(o);
 const json=(d,s,o)=>new Response(JSON.stringify(d),{status:s,headers:{'content-type':'application/json','access-control-allow-origin':o,'access-control-allow-methods':'POST,OPTIONS','access-control-allow-headers':'content-type','vary':'Origin'}});
 const valid=id=>/^[A-Za-z0-9_-]{11}$/.test(id), yt=id=>'https://www.youtube.com/watch?v='+encodeURIComponent(id);
 const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
