@@ -1,4 +1,4 @@
-# Novita Translate email authentication and credits
+# Novita Translate email authentication and audio transcription backend
 
 Separate Cloudflare Worker + D1 backend scaffold. It is not deployed by this commit.
 
@@ -7,24 +7,37 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed by this com
 - Resend email adapter; configure a verified sender.
 - Hashed bearer sessions, 30-day expiry.
 - 10,000 Novita application credits per verified email per UTC day.
-- Atomic D1 credit deductions; per-email verification throttling and code-attempt limit.
+- Guarded audio URL transcription using Cloudflare Workers AI `@cf/openai/whisper-large-v3-turbo`.
+- Audio URL fetching is restricted to administrator-configured HTTPS hostnames, validates redirects, checks content type, and caps input at 10 MB.
+- Each transcription costs 250 Novita application credits; credits are refunded if inference fails.
 
-**Important:** these are Novita application credits, not additional Cloudflare Workers AI neurons. Cloudflare AI free-tier/billing limits remain shared at the Cloudflare account level. A global Cloudflare AI budget guard and queue are required before serving transcription to multiple accounts.
+**Important:** Novita application credits are not additional Cloudflare Workers AI neurons. Cloudflare AI billing/quotas remain shared at the Cloudflare account level. Model use is billed by Cloudflare; see its current model pricing before enabling public access.
+
+## Critical YouTube limitation
+This Worker does **not** extract media from arbitrary YouTube watch URLs. A YouTube watch page is not a direct audio file. The YouTube Data API only allows downloading caption tracks when the authenticated user has permission to edit those captions. Do not add an undocumented scraper, extractor, proxy, or protection bypass. For videos the user does not control, use available public transcript sources where permitted, or a separately licensed/authorized audio source. A source must return a direct audio file on a hostname configured in `AUDIO_SOURCE_HOSTS`.
 
 ## Setup
 1. Create D1 and replace `database_id` in `wrangler.toml`.
 2. Apply schema: `npx wrangler d1 execute novita-translate-auth --remote --file=schema.sql`.
 3. Set secrets: `npx wrangler secret put AUTH_SECRET` and `npx wrangler secret put RESEND_API_KEY`.
 4. Verify sender domain with Resend and set `FROM_EMAIL` to that sender.
-5. Set `ALLOWED_ORIGINS` to exact production extension origins; do not leave wildcard in production.
-6. Deploy: `npx wrangler deploy`.
+5. Set `ALLOWED_ORIGINS` to exact production extension origins.
+6. Set `AUDIO_SOURCE_HOSTS` to exact trusted hostnames that serve audio files (comma-separated; wildcard subdomains may be configured with `*.example.com`). Do not use a generic public URL fetcher.
+7. Configure Cloudflare Workers AI binding (already declared in `wrangler.toml`).
+8. Deploy: `npx wrangler deploy`.
 
 ## API
 - POST `/v1/auth/request-code`: `{ "email": "person@example.com" }`
 - POST `/v1/auth/verify-code`: `{ "email": "person@example.com", "code": "123456" }` (returns bearer token)
 - GET `/v1/credits`: bearer token
-- POST `/v1/credits/consume`: bearer token and `{ "amount": 100 }`
+- POST `/v1/transcriptions/audio-url`: bearer token and `{ "audioUrl": "https://approved-host.example/audio.mp3" }`
 - POST `/v1/auth/logout`: bearer token
 
-## Remaining integration
-This backend does not yet extract YouTube audio, run Whisper, reserve/refund credits around a transcription job, or connect login UI to the browser extension. The current main branch has no extension source tree; the recovered v1.8.6 package source is separate from main. Those pieces must be integrated and tested before this can be used by end users. Never expose arbitrary client-selected credit deductions as a production transcription billing interface; validate the operation and cost on the server.
+The transcription endpoint returns `transcript`, `segments`, and `vtt` where provided by Whisper. The audio URL must be from a host explicitly allowlisted by the operator.
+
+## Not yet complete
+- No arbitrary-YouTube audio extraction is implemented.
+- No public YouTube captions are downloaded: the official caption download API requires caption-edit permission.
+- No lyric-to-transcript matching or YouTube overlay is connected yet.
+- The extension login UI is only partially integrated and this Worker has not been deployed.
+- A global Cloudflare AI budget guard/queue and production abuse controls are still required before public launch.
