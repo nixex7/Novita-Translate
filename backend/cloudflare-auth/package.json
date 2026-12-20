@@ -1,0 +1,8 @@
+{
+  "name": "novita-translate-cloudflare-auth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test transcription.test.js"
+  }
+}
