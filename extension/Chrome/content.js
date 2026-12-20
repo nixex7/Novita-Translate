@@ -94,8 +94,20 @@
       url = new URL("https://mozhi.aryak.me/api/translate");
       url.search = new URLSearchParams({ engine: "google", from: source, to: "en", text }).toString();
     } else {
+      let myMemorySource = source;
+      if (myMemorySource === "auto") {
+        const detectUrl = new URL("https://translate.googleapis.com/translate_a/single");
+        detectUrl.search = new URLSearchParams({ client: "gtx", sl: "auto", tl: "en", dt: "t", q: text }).toString();
+        const detectResponse = await fetch(detectUrl.toString(), { method: "GET", credentials: "omit" });
+        if (!detectResponse.ok) throw new Error("Could not detect the source language for MyMemory.");
+        const detected = await detectResponse.json();
+        myMemorySource = typeof detected?.[2] === "string" ? detected[2] : "";
+        if (!myMemorySource || myMemorySource === "auto") {
+          throw new Error("Could not detect the source language for MyMemory. Select it in Novita settings.");
+        }
+      }
       url = new URL("https://api.mymemory.translated.net/get");
-      url.search = new URLSearchParams({ q: text, langpair: (source === "auto" ? "autodetect" : source) + "|en" }).toString();
+      url.search = new URLSearchParams({ q: text, langpair: myMemorySource + "|en" }).toString();
     }
 
     const response = await fetch(url.toString(), { method: "GET", credentials: "omit" });
