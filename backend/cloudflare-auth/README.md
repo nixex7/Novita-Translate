@@ -4,7 +4,7 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 
 ## Included
 - Passwordless email verification (six-digit code, ten-minute expiry).
-- Resend email adapter; configure a verified sender.
+- Resend remains the default email adapter. A dormant APIMailer adapter is available for testing, but it is not activated unless `EMAIL_PROVIDER=apimailer` is explicitly configured.
 - Hashed bearer sessions, 30-day expiry.
 - 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
 - Cloudflare Workers AI transcription using `@cf/openai/whisper-large-v3-turbo`.
@@ -90,7 +90,7 @@ Do not paste account secrets into chat or commit them to Git. Firecrawl and Samp
 
 ## Not yet complete
 
-- Live provider tests with Firecrawl and Samplecut; neither provider has been verified end-to-end from this repository.
+- Live provider tests with Firecrawl and Samplecut; neither provider has been verified end-to-end from this repository.\n- Live APIMailer mailbox connection and send/verify tests; only mocked adapter tests exist. APIMailer remains inactive.
 - End-to-end testing against content the operator is authorized to process.
 - RapidAPI integration is deferred to a later update.
 - Safe audio chunking or a supported long-audio workflow; the current direct-audio limit is 10 MB.
