@@ -34,8 +34,9 @@ test("falls back from Firecrawl to Samplecut and invokes Whisper once", async ()
         assert.equal(input.task, "transcribe");
         assert.ok(input.audio);
         return { text: "hello world", segments: [{ start: 0, end: 1, text: "hello world" }] };
-      } }
-    }, SAMPLECUT_API_KEY: "" }, { id: 1 });
+      } },
+      SAMPLECUT_API_KEY: ""
+    }, { id: 1 });
     const data = await response.json();
     assert.equal(response.status, 200);
     assert.equal(data.audioSource, "Samplecut");
