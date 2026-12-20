@@ -128,7 +128,7 @@
     if (!Number.isFinite(t) || !inner) return;
     const line = segments.find(s => t >= s.start && t <= s.end);
     if (!line) { overlay.style.display = 'none'; return; }
-    inner.textContent = line.original + '\\n' + line.translated;
+    inner.textContent = line.original + '\n' + line.translated;
     overlay.style.display = 'block';
   }
 
