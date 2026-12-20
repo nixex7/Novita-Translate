@@ -62,6 +62,23 @@ Never put provider credentials in extension files or `wrangler.toml`. RapidAPI s
 
 Do not deploy this Worker until the operator has configured the required secrets and verified provider behavior.
 
+## First end-to-end test (Chrome)
+
+The GitHub Actions workflow builds a temporary Chrome package named `Novita-Translate-Chrome-AutoSync-test`. Download it from the successful workflow run's **Artifacts** section, extract the ZIP, then open `chrome://extensions`, enable Developer mode, and choose **Load unpacked**. Select the extracted extension folder. This branch currently packages Chrome only; Edge and Firefox packages are not included in this backend test build.
+
+Before deploying the Worker:
+
+1. From `backend/cloudflare-auth`, run `npx wrangler login`.
+2. Create D1 with `npx wrangler d1 create novita-translate-auth`, then copy the returned database ID into `wrangler.toml`.
+3. Apply the schema with `npx wrangler d1 execute novita-translate-auth --remote --file=schema.sql`.
+4. In `wrangler.toml`, replace `ALLOWED_ORIGINS` with the exact origin `chrome-extension://YOUR_EXTENSION_ID`. Get the ID from the extension card at `chrome://extensions` after loading the package. Replace `FROM_EMAIL` with an address on a sender domain verified in Resend. Set `AUDIO_SOURCE_HOSTS` only if you intend to use the separate direct-audio URL endpoint.
+5. Add secrets with `npx wrangler secret put AUTH_SECRET` and `npx wrangler secret put RESEND_API_KEY`. Use an `AUTH_SECRET` of at least 32 characters. `FIRECRAWL_API_KEY` and `SAMPLECUT_API_KEY` are optional; Samplecut's documented anonymous API can be used without a key.
+6. Confirm the `AI` binding in `wrangler.toml`, then deploy with `npx wrangler deploy`.
+7. In the extension popup, paste the Worker URL into the backend URL field, save, request an email code, and verify it.
+8. Open a YouTube video you own or are authorized to process, open **Auto-sync lyrics**, paste its original lyrics, and run the synchronization test.
+
+Do not paste account secrets into chat or commit them to Git. Firecrawl and Samplecut availability, their free quotas, and Cloudflare AI billing remain external service constraints. A successful mock test does not establish a successful live provider call.
+
 ## API
 
 - POST `/v1/auth/request-code`: email
