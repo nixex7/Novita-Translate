@@ -41,7 +41,9 @@
     "https://mozhi.aryak.me/*",
     "https://lyrics.lyricfind.com/*",
     "https://generativelanguage.googleapis.com/*",
-    "https://*.workers.dev/*"
+    "https://*.workers.dev/*",
+    "http://127.0.0.1:8787/*",
+    "http://localhost:8787/*"
   ],
   "background": {"service_worker": "background.js"},
   "action": {"default_title": "Novita Translate", "default_popup": "popup.html"},
