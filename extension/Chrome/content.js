@@ -21,7 +21,7 @@
     "<p id='novita-auto-video'></p><label for='novita-auto-input'>Paste original lyrics</label>" +
     "<textarea id='novita-auto-input' rows='7' placeholder='Paste one lyric line per row…'></textarea>" +
     "<button id='novita-auto-transcribe' type='button'>Find audio and synchronize lyrics</button>" +
-    "<p id='novita-auto-status' role='status'>Sign in to Novita and configure the Cloudflare Worker and an authorized audio source. Whisper requires actual audio bytes; a YouTube ID alone is not audio.</p>" +
+    "<p id='novita-auto-status' role='status'>The Worker will try Firecrawl, Samplecut, and RapidAPI in order, then send the audio to Cloudflare Whisper. Sign in and configure your Worker first.</p>" +
     "<div id='novita-auto-preview'></div></section>";
   document.documentElement.appendChild(root);
 
@@ -105,7 +105,7 @@
     if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const button = $("novita-auto-transcribe");
     button.disabled = true;
-    setStatus("Requesting audio from the configured authorized source, then sending it to Cloudflare Whisper…");
+    setStatus("Trying Firecrawl first, then Samplecut and RapidAPI if needed. The selected audio will be sent to Cloudflare Whisper…");
     try {
       const [settings, local] = await Promise.all([
         chrome.storage.sync.get({ novitaApiBase: "" }),
@@ -129,7 +129,7 @@
       syncedVideoId = videoId;
       ensureOverlay();
       renderPreview(matches);
-      setStatus("Matched " + matches.length + " of " + lyrics.length + " lyric lines using " + (data.provider || data.model || "the available provider") + ". Play the video to see synchronization.");
+      setStatus("Matched " + matches.length + " of " + lyrics.length + " lyric lines using Cloudflare Whisper (audio source: " + (data.audioSource || "unknown") + "). Play the video to see synchronization.");
       if (currentVideo) currentVideo.dispatchEvent(new Event("timeupdate"));
     } catch (error) {
       setStatus((error.message || "Auto-sync could not start.") + (Array.isArray(error.providersTried) && error.providersTried.length ? " Details: " + error.providersTried.join(" · ") : ""));
