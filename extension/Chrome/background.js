@@ -24,7 +24,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      const error = new Error(data.error || "Transcription request failed (" + response.status + ").");
+      const error = new Error((data.error || "Transcription request failed (" + response.status + ").") + (data.detail ? " Whisper details: " + data.detail : ""));
       error.providersTried = data.providersTried;
       throw error;
     }
