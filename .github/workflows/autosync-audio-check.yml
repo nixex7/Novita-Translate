@@ -11,6 +11,7 @@ on:
       - "backend/cloudflare-auth/worker.js"
       - "backend/cloudflare-auth/README.md"
       - "extension/Chrome/content.js"
+      - "extension/Chrome/background.js"
       - "extension/Chrome/popup.html"
       - ".github/workflows/autosync-audio-check.yml"
   workflow_dispatch:
@@ -39,3 +40,5 @@ jobs:
         run: node --input-type=module --check < backend/cloudflare-auth/worker.js
       - name: Check YouTube content script syntax
         run: node --check extension/Chrome/content.js
+      - name: Check extension service worker syntax
+        run: node --check extension/Chrome/background.js
