@@ -1,0 +1,30 @@
+name: Auto-sync audio backend checks
+
+on:
+  push:
+    branches:
+      - feature/email-daily-credits-backend
+    paths:
+      - "backend/cloudflare-auth/transcription.js"
+      - "backend/cloudflare-auth/worker.js"
+      - "extension/Chrome/content.js"
+      - ".github/workflows/autosync-audio-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Cloudflare transcription module syntax
+        run: node --input-type=module --check < backend/cloudflare-auth/transcription.js
+      - name: Check Worker module syntax
+        run: node --input-type=module --check < backend/cloudflare-auth/worker.js
+      - name: Check YouTube content script syntax
+        run: node --check extension/Chrome/content.js
