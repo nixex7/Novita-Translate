@@ -6,12 +6,12 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed by this com
 - Passwordless email verification (six-digit code, ten-minute expiry).
 - Resend email adapter; configure a verified sender.
 - Hashed bearer sessions, 30-day expiry.
-- 10,000 Novita application credits per verified email per UTC day.
+- 10,000 Novita application credits granted to each verified user per UTC day, tracked individually.
 - Guarded audio URL transcription using Cloudflare Workers AI `@cf/openai/whisper-large-v3-turbo`.
 - Audio URL fetching is restricted to administrator-configured HTTPS hostnames, validates redirects, checks content type, and caps input at 10 MB.
-- Each transcription costs 250 Novita application credits; credits are refunded if inference fails.
+- **No fixed 250-credit transcription fee is applied.** The transcription endpoint does not deduct Novita application credits.
 
-**Important:** Novita application credits are not additional Cloudflare Workers AI neurons. Cloudflare AI billing/quotas remain shared at the Cloudflare account level. Model use is billed by Cloudflare; see its current model pricing before enabling public access.
+**Important:** The 10,000 daily credits are an individual in-app allowance, not 10,000 Cloudflare AI neurons per user. Cloudflare AI billing/quotas remain at the Cloudflare account level and are shared by workloads in that account. Since transcription currently does not deduct the in-app allowance, this allowance is a displayed/accounting balance rather than a per-request usage cap. Add a measured, explicitly defined usage policy before treating it as a spendable quota or opening the endpoint publicly.
 
 ## Critical YouTube limitation
 This Worker does **not** extract media from arbitrary YouTube watch URLs. A YouTube watch page is not a direct audio file. The YouTube Data API only allows downloading caption tracks when the authenticated user has permission to edit those captions. Do not add an undocumented scraper, extractor, proxy, or protection bypass. For videos the user does not control, use available public transcript sources where permitted, or a separately licensed/authorized audio source. A source must return a direct audio file on a hostname configured in `AUDIO_SOURCE_HOSTS`.
@@ -33,7 +33,7 @@ This Worker does **not** extract media from arbitrary YouTube watch URLs. A YouT
 - POST `/v1/transcriptions/audio-url`: bearer token and `{ "audioUrl": "https://approved-host.example/audio.mp3" }`
 - POST `/v1/auth/logout`: bearer token
 
-The transcription endpoint returns `transcript`, `segments`, and `vtt` where provided by Whisper. The audio URL must be from a host explicitly allowlisted by the operator.
+The transcription endpoint returns `transcript`, `segments`, and `vtt` where provided by Whisper. The audio URL must be from a host explicitly allowlisted by the operator. No fixed Novita-credit charge is made for this request.
 
 ## Not yet complete
 - No arbitrary-YouTube audio extraction is implemented.
