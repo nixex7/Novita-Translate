@@ -1,0 +1,16 @@
+#novita-autosync{position:fixed;right:18px;bottom:90px;z-index:2147483646;font:13px Arial,sans-serif;color:#222}
+#novita-auto-toggle,#novita-auto-panel button{border:0;border-radius:7px;padding:9px 12px;background:#2457a7;color:#fff;cursor:pointer}
+#novita-auto-panel{width:320px;max-height:70vh;overflow:auto;margin-top:8px;padding:14px;background:#fff;border:1px solid #ccd4e0;border-radius:12px;box-shadow:0 5px 24px #0004}
+#novita-auto-panel[hidden]{display:none}
+#novita-auto-panel header,.novita-auto-actions{display:flex;justify-content:space-between;gap:8px;align-items:center}
+#novita-auto-panel header button{padding:3px 9px}
+#novita-auto-panel p{font-size:12px;line-height:1.4;color:#555}
+#novita-auto-panel label{display:block;margin:10px 0 5px;font-weight:600}
+#novita-auto-input{box-sizing:border-box;width:100%;resize:vertical;padding:8px;border:1px solid #bbc5d2;border-radius:7px;font:12px/1.4 Arial,sans-serif}
+#novita-auto-panel button:disabled{opacity:.5;cursor:not-allowed}
+#novita-auto-panel .novita-auto-actions{margin:8px 0}
+#novita-auto-panel .novita-auto-actions button{font-size:11px;padding:8px}
+#novita-auto-preview{margin-top:10px;max-height:130px;overflow:auto}
+#novita-auto-preview div{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #eee}
+#novita-auto-preview time{font-variant-numeric:tabular-nums;color:#64748b}
+#novita-synced-lyric-overlay{position:absolute;left:5%;right:5%;bottom:12%;z-index:2147483645;text-align:center;color:white;font:bold 22px/1.35 Arial,sans-serif;text-shadow:0 2px 4px #000,0 0 8px #000;padding:8px;pointer-events:none}
