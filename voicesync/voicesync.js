@@ -5,7 +5,7 @@
 
   const API = 'http://127.0.0.1:8000/v1/audio/transcriptions';
   let stream = null, recorder = null, active = false, processing = false;
-  let captureVideoStart = 0, chunkIndex = 0, sourceLanguage = 'auto', engine = 'mymemory';
+  let captureVideoStart = 0, nextChunkVideoStart = 0, chunkIndex = 0, sourceLanguage = 'auto', engine = 'mymemory';
   let segments = [], overlay = null, status = null, button = null, timer = null;
   const video = () => document.querySelector('.html5-video-player video');
   const browserApi = globalThis.chrome || globalThis.browser;
@@ -57,12 +57,13 @@
       stream.getVideoTracks().forEach(t => t.stop());
       stream.getVideoTracks().forEach(t => stream.removeTrack(t));
       captureVideoStart = video()?.currentTime || 0;
+      nextChunkVideoStart = captureVideoStart;
       chunkIndex = 0; segments = []; active = true;
       button.textContent = 'Stop VoiceSync';
       const audioOnly = new MediaStream(audioTracks);
       recorder = new MediaRecorder(audioOnly, {mimeType: MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm'});
       recorder.addEventListener('dataavailable', event => {
-        if (event.data?.size) transcribeChunk(event.data, chunkIndex++);
+        if (event.data?.size) { const offset = nextChunkVideoStart; nextChunkVideoStart = video()?.currentTime || offset; transcribeChunk(event.data, chunkIndex++, offset); }
       });
       recorder.addEventListener('error', () => stop('Audio recording failed.'));
       recorder.start(12000);
@@ -74,10 +75,9 @@
     }
   }
 
-  async function transcribeChunk(blob, index) {
+  async function transcribeChunk(blob, index, videoOffset) {
     if (processing) { say('Transcription queue busy; waiting for the previous audio segment.'); }
     processing = true;
-    const videoOffset = Math.max(0, (video()?.currentTime || captureVideoStart) - captureVideoStart);
     try {
       const data = new FormData();
       data.append('file', blob, `voicesync-${index}.webm`);
