@@ -14,3 +14,7 @@
 #novita-auto-preview div{display:flex;gap:10px;padding:4px 0;border-bottom:1px solid #eee}
 #novita-auto-preview time{font-variant-numeric:tabular-nums;color:#64748b}
 #novita-synced-lyric-overlay{position:absolute;left:5%;right:5%;bottom:12%;z-index:2147483645;text-align:center;color:white;font:bold 22px/1.35 Arial,sans-serif;text-shadow:0 2px 4px #000,0 0 8px #000;padding:8px;pointer-events:none}
+#novita-auto-preview .novita-line-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+#novita-auto-preview .novita-line-text strong{font-size:12px;line-height:1.35;color:#1f2937}
+#novita-auto-preview .novita-line-text small{font-size:10px;line-height:1.3;color:#64748b;overflow-wrap:anywhere}
+#novita-auto-preview time{flex:0 0 42px}
