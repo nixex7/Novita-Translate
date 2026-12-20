@@ -77,8 +77,8 @@
       return coverage * 0.7 + dice * 0.3;
     }
 
-    const aa = new Set(tokens(a));
-    const bb = new Set(tokens(b));
+    const aa = new Set(tokens(normalize(original)));
+    const bb = new Set(tokens(normalize(heard)));
     let common = 0;
     for (const token of aa) if (bb.has(token)) common++;
     return aa.size ? common / aa.size : 0;
