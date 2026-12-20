@@ -12,9 +12,9 @@ Separate Cloudflare Worker + D1 backend scaffold. It is not deployed.
 - Direct audio URL fetching validates HTTPS hosts, redirects, content type, and caps input at 10 MB using a bounded stream reader.
 - Worker JSON request bodies are capped at 8 KB; CORS denies browser origins unless explicitly allowlisted (or an intentional `*` is configured).
 - Email verification is limited to one code per minute, five per email per hour, and five verification attempts per code.
-- No fixed 250-credit transcription fee is applied.
+- Each successful transcription costs a fixed 250 application credits. Credits are reserved atomically before audio extraction/AI work, refunded automatically when the transcription endpoint returns an error or throws, and cannot push a user's daily balance below zero.
 
-The 10,000 daily credits are an individual in-app allowance, not 10,000 Cloudflare AI neurons per user. Cloudflare AI billing and quotas remain at the Cloudflare account level. The displayed allowance is not yet a per-request usage cap. The current backend does not deduct credits or enforce a transcription allowance. Per-email verification throttles are not a substitute for per-user transcription rate limits, global AI budget controls, or abuse monitoring; those remain launch blockers.
+The 10,000 daily credits are an individual in-app allowance, not 10,000 Cloudflare AI neurons per user. Cloudflare AI billing and quotas remain at the Cloudflare account level. Each transcription reserves 250 credits atomically against the user's UTC-day balance before provider or AI work begins. Failed transcription requests refund the reservation; successful requests keep the charge. The database condition prevents concurrent requests from overspending the daily allowance. Per-email verification throttles are not a substitute for global AI budget controls or abuse monitoring; those remain launch blockers.
 
 ## Auto-sync Lyrics audio path
 
