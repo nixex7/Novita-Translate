@@ -7,8 +7,20 @@ const day=()=>new Date().toISOString().slice(0,10);
 const hex=b=>[...b].map(x=>x.toString(16).padStart(2,"0")).join("");
 const random=n=>{const b=crypto.getRandomValues(new Uint8Array(n));return hex(b)};
 async function hash(s){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",enc.encode(s))))}
-async function body(r){try{return await r.json()}catch{return null}}
-function cors(r,e){const o=r.headers.get("Origin")||"",a=(e.ALLOWED_ORIGINS||"*").split(",").map(x=>x.trim()),ok=a.includes("*")||a.includes(o);return{"access-control-allow-origin":ok?(a.includes("*")?"*":o):"null","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"Authorization,Content-Type,Idempotency-Key","access-control-max-age":"86400","vary":"Origin"}}
+async function body(r){
+  try {
+    const length=r.headers.get("content-length");
+    if(length!==null&&(!/^\\d+$/.test(length)||Number(length)>8192))return null;
+    if(!r.body)return null;
+    const reader=r.body.getReader(),chunks=[];let total=0;
+    try { while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>8192){await reader.cancel();return null;}chunks.push(value);} }
+    finally { reader.releaseLock(); }
+    const bytes=new Uint8Array(total);let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch { return null; }
+}
+function cors(r,e){const o=r.headers.get("Origin")||"",a=String(e.ALLOWED_ORIGINS||"").split(",").map(x=>x.trim()).filter(Boolean),wildcard=a.includes("*"),ok=!!o&&(wildcard||a.includes(o));return{"access-control-allow-origin":ok?(wildcard?"*":o):"null","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"Authorization,Content-Type,Idempotency-Key","access-control-max-age":"86400","vary":"Origin"}}
 function withCors(r,h){const x=new Headers(r.headers);for(const[k,v]of Object.entries(h))x.set(k,v);return new Response(r.body,{status:r.status,headers:x})}
 async function send(env,email,code){if(!env.RESEND_API_KEY||!env.FROM_EMAIL)throw Error("Email delivery is not configured.");const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},body:JSON.stringify({from:env.FROM_EMAIL,to:[email],subject:"Your Novita Translate sign-in code",text:"Your verification code is "+code+". It expires in 10 minutes. If you did not request it, ignore this email."})});if(!r.ok)throw Error("Email provider returned HTTP "+r.status)}
 async function requestCode(r,e){const b=await body(r),email=emailOf(b?.email);if(!validEmail(email))return json({error:"Enter a valid email address."},400);const now=Date.now(),last=await e.DB.prepare("SELECT created_at FROM email_codes WHERE email=? ORDER BY created_at DESC LIMIT 1").bind(email).first();if(last&&now-last.created_at<60000)return json({error:"Wait one minute before requesting another code."},429);const c=await e.DB.prepare("SELECT COUNT(*) n FROM email_codes WHERE email=? AND created_at>?").bind(email,now-3600000).first();if((c?.n||0)>=5)return json({error:"Too many requests. Try again later."},429);const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,"0"),h=await hash(email+":"+code+":"+e.AUTH_SECRET);await e.DB.prepare("INSERT INTO email_codes(email,code_hash,expires_at,attempts,created_at) VALUES(?,?,?,0,?)").bind(email,h,now+CODE_TTL,now).run();try{await send(e,email,code)}catch(x){return json({error:"Could not send verification email. "+x.message},502)}return json({ok:true,message:"Verification code sent."})}
