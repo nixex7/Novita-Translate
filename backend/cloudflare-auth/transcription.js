@@ -115,7 +115,7 @@ function findAudioUrl(value, depth = 0) {
     if (typeof item === "string" && /(audio|download|file|url|link)/i.test(key) && /^https:\/\//i.test(item)) {
       try {
         const url = new URL(item);
-        if (!/(^|\\.)youtube\\.com$|(^|\\.)youtu\\.be$|rapidapi\\.com$/i.test(url.hostname)) return item;
+        if (url.hostname !== "youtube.com" && !url.hostname.endsWith(".youtube.com") && url.hostname !== "youtu.be" && !url.hostname.endsWith(".youtu.be") && !url.hostname.endsWith(".rapidapi.com")) return item;
       } catch {}
     }
   }
