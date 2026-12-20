@@ -25,6 +25,7 @@
   let statusNode = null;
   let captionNode = null;
   let captionTextNode = null;
+  let captionOriginalNode = null;
   let timedTrack = [];
   let lyricTrack = [];
   let lyricMode = false;
@@ -91,9 +92,11 @@
 
     captionNode = document.createElement('div');
     captionNode.className = 'ytsub-caption';
+    captionOriginalNode = document.createElement('small');
+    captionOriginalNode.className = 'ytsub-caption-original';
     captionTextNode = document.createElement('span');
     captionTextNode.className = 'ytsub-caption-text';
-    captionNode.append(captionTextNode);
+    captionNode.append(captionOriginalNode, captionTextNode);
     player.append(captionNode);
 
     videoElement = currentPlayer.querySelector('video');
@@ -122,9 +125,34 @@
       const result = await chrome.runtime.sendMessage({type:'YTST_TRANSCRIBE_YOUTUBE', videoId});
       if (videoId !== getVideoId()) return;
       if (!result?.ok) throw new Error(result?.error || 'Transcription failed.');
-      status.textContent = 'Cloudflare Whisper · ' + result.audioSource + ' · ' + result.segments.length + ' timestamped segments · ' + result.engine;
+      const usableSegments = (Array.isArray(result.segments) ? result.segments : [])
+        .map(segment => ({
+          start: Number(segment.start),
+          end: Number(segment.end),
+          text: String(segment.text || '').trim(),
+          translatedText: String(segment.translatedText || '').trim()
+        }))
+        .filter(segment => Number.isFinite(segment.start) && Number.isFinite(segment.end)
+          && segment.end > segment.start && segment.text);
+
+      status.textContent = 'Cloudflare Whisper · ' + result.audioSource + ' · ' + usableSegments.length + ' timestamped segments · ' + result.engine;
+      if (usableSegments.length) {
+        timedTrack = usableSegments;
+        timedTrackIndex = -1;
+        timedTrackLast = '';
+        lyricSourceLanguage = sourceLanguage || 'auto';
+        active = true;
+        videoElement = player?.querySelector('video');
+        if (startButton) startButton.textContent = 'Stop translation';
+        if (timedTrackTimer) clearInterval(timedTrackTimer);
+        timedTrackTimer = setInterval(updateTimedTrack, 180);
+        updateTimedTrack();
+        status.textContent += ' · Subtitles are now synchronized over the video.';
+      } else {
+        status.textContent += ' · Whisper returned no usable timestamps; the transcript is listed below but cannot be synchronized over the video.';
+      }
       const fragment = document.createDocumentFragment();
-      for (const segment of result.segments) {
+      for (const segment of usableSegments) {
         const row = document.createElement('div'); row.className = 'novita-transcription-line';
         const jump = document.createElement('button'); jump.type = 'button'; jump.className = 'novita-transcription-time';
         const sec = Math.max(0, Number(segment.start)||0), h=Math.floor(sec/3600), m=Math.floor(sec%3600/60), ss=Math.floor(sec%60);
@@ -146,7 +174,7 @@
     if (timedTrackTimer) clearInterval(timedTrackTimer);
     timedTrackTimer = null; timedTrack = []; lyricTrack = []; lyricMode = false; timedTrackIndex = -1; videoElement = null;
     captionNode?.remove();
-    widget = startButton = statusNode = captionNode = captionTextNode = null;
+    widget = startButton = statusNode = captionNode = captionTextNode = captionOriginalNode = null;
     player = null;
   }
 
@@ -584,9 +612,14 @@
     if (found < 0 || t > timedTrack[found].end) { showCaption(''); return; }
     if (found === timedTrackIndex) return;
     timedTrackIndex = found;
-    const line = timedTrack[found].text;
+    const currentSegment = timedTrack[found];
+    const line = currentSegment.text;
     if (line === timedTrackLast) return;
     timedTrackLast = line;
+    if (currentSegment.translatedText) {
+      showCaption(currentSegment.translatedText, line);
+      return;
+    }
     if (lyricSourceLanguage === 'en') { showCaption(line); return; }
     translateTimedLine(line);
   }
@@ -696,9 +729,13 @@
     setStatus('Translation stopped');
   }
 
-  function showCaption(text) {
+  function showCaption(text, originalText = '') {
     if (!captionTextNode || !captionNode) return;
     captionTextNode.textContent = text;
+    if (captionOriginalNode) {
+      captionOriginalNode.textContent = originalText;
+      captionOriginalNode.hidden = !originalText;
+    }
     captionNode.classList.toggle('is-visible', Boolean(text));
     // Replace native captions only after an actual translated caption is ready.
     // If the source is already English, leave YouTube's original CC visible.
