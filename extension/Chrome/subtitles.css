@@ -146,3 +146,20 @@
 .ytsub-controls-collapsed > :not(.ytsub-controls-toggle) {
   display: none !important;
 }
+
+/* Music-note toggle cycles through six accent colors, changing every 10 minutes. */
+.ytsub-controls-toggle {
+  color: #ffcf5a;
+  animation: novita-note-color-cycle 60min steps(1, end) infinite;
+}
+@keyframes novita-note-color-cycle {
+  0%, 100% { color: #ffcf5a; }
+  16.6667% { color: #ff7aa8; }
+  33.3333% { color: #9b8cff; }
+  50% { color: #63d7ff; }
+  66.6667% { color: #72e0a1; }
+  83.3333% { color: #ff9b62; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ytsub-controls-toggle { animation: none; }
+}
