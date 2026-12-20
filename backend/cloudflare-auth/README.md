@@ -35,13 +35,13 @@ If one extraction provider fails, the Worker tries the next. Only after audio by
 - `RAPIDAPI_AUDIO_HOSTS` — comma-separated exact hostnames (or explicit `*.domain` entries) allowed for the direct download URL returned by RapidAPI. This is intentionally required to prevent the Worker from fetching arbitrary URLs.
 - `AUDIO_SOURCE_HOSTS` — retained for the separate `/v1/transcriptions/audio-url` endpoint and may also be included in the RapidAPI download allowlist.
 
-Set secrets with Wrangler, for example:
+Set credentials as Worker secrets (only when you have them):
 ```sh
 npx wrangler secret put FIRECRAWL_API_KEY
 npx wrangler secret put RAPIDAPI_KEY
-npx wrangler secret put RAPIDAPI_AUDIO_HOSTS
+npx wrangler secret put SAMPLECUT_API_KEY
 ```
-Only set optional keys if you have them. Never put provider secrets in extension files or `wrangler.toml`.
+Set `RAPIDAPI_AUDIO_HOSTS` as a non-secret value in `wrangler.toml` under `[vars]`, replacing its placeholder with the exact download hostname observed in the RapidAPI response. `RAPIDAPI_HOST` is optional and defaults to the OpenAPIs host shown above. Never put provider credentials in extension files or `wrangler.toml`.
 
 ### Important limits and authorization
 
