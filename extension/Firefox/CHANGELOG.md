@@ -1,3 +1,7 @@
+## YouTube Transcription overlay fix
+- Whisper timestamped segments now drive the in-video subtitle overlay, showing original text above the translated line.
+- If Whisper returns no usable timestamps, the panel reports that synchronization is unavailable instead of silently showing no overlay.
+
 ## v1.8.6 (unreleased)
 - Fixed LRCLIB matching so a same-title song by a different artist is rejected when the video artist is known.
 
