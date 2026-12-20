@@ -201,6 +201,69 @@ function parseVttSegments(vtt) {
   return segments;
 }
 
+
+
+async function transcribeWithWordcab(videoId, env) {
+  const key = String(env.WORDCAB_API_KEY || "").trim();
+  if (!key) throw new Error("Wordcab transcription fallback is not configured.");
+  const sourceUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
+  const startUrl = new URL("https://wordcab.com/api/v1/transcribe");
+  startUrl.searchParams.set("url_type", "youtube");
+  startUrl.searchParams.set("url", sourceUrl);
+  startUrl.searchParams.set("display_name", "Novita-" + videoId);
+  const started = await fetch(startUrl.toString(), {
+    method: "POST",
+    headers: { authorization: "Bearer " + key, accept: "application/json" },
+    redirect: "error"
+  });
+  const job = await started.json().catch(() => null);
+  if (!started.ok) throw new Error("Wordcab could not start transcription (HTTP " + started.status + ").");
+  const jobName = String(job?.job_name || job?.job?.job_name || "").trim();
+  const transcriptId = String(job?.transcript_id || job?.transcript?.id || "").trim();
+  if (!jobName) throw new Error("Wordcab did not return a job name.");
+
+  let completedTranscriptId = transcriptId;
+  let jobState = null;
+  for (let attempt = 0; attempt < 18; attempt++) {
+    if (attempt) await sleep(5000);
+    const statusResponse = await fetch("https://wordcab.com/api/v1/jobs/" + encodeURIComponent(jobName), {
+      headers: { authorization: "Bearer " + key, accept: "application/json" },
+      redirect: "error"
+    });
+    const statusData = await statusResponse.json().catch(() => null);
+    if (!statusResponse.ok) throw new Error("Wordcab job lookup failed (HTTP " + statusResponse.status + ").");
+    jobState = String(statusData?.status || statusData?.state || statusData?.job?.status || "").toLowerCase();
+    completedTranscriptId = String(statusData?.transcript_id || statusData?.transcript?.id || completedTranscriptId).trim();
+    if (["completed", "complete", "succeeded", "success", "finished"].includes(jobState)) break;
+    if (["failed", "error", "cancelled", "canceled"].includes(jobState)) {
+      throw new Error("Wordcab transcription failed: " + String(statusData?.error || statusData?.message || jobState));
+    }
+    if (attempt === 17) throw new Error("Wordcab transcription is still processing. Try this video again shortly.");
+  }
+  if (!completedTranscriptId) throw new Error("Wordcab completed without a transcript ID.");
+  const transcriptResponse = await fetch("https://wordcab.com/api/v1/transcripts/" + encodeURIComponent(completedTranscriptId), {
+    headers: { authorization: "Bearer " + key, accept: "application/json" },
+    redirect: "error"
+  });
+  const transcript = await transcriptResponse.json().catch(() => null);
+  if (!transcriptResponse.ok) throw new Error("Wordcab transcript retrieval failed (HTTP " + transcriptResponse.status + ").");
+  const sourceSegments = Array.isArray(transcript?.utterances) ? transcript.utterances :
+    Array.isArray(transcript?.segments) ? transcript.segments : [];
+  const segments = sourceSegments.map(item => ({
+    start: Number(item.start ?? item.start_time),
+    end: Number(item.end ?? item.end_time),
+    text: String(item.text || item.transcript || "").trim()
+  })).filter(item => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end > item.start && item.text);
+  if (!segments.length) throw new Error("Wordcab returned a transcript without usable timestamps.");
+  return {
+    ok: true,
+    model: "Wordcab",
+    provider: "wordcab",
+    transcript: String(transcript?.text || segments.map(x => x.text).join(" ")),
+    segments
+  };
+}
+
 async function transcribeWithWyzie(videoId, env) {
   const key = String(env.WYZIE_API_KEY || "").trim();
   if (!key) throw new Error("Wyzie transcription fallback is not configured.");
@@ -278,13 +341,19 @@ export async function transcribeYouTubeVideo(request, env, user) {
       return json({ ...result, videoId, provider: "tornado+cloudflare-whisper" });
     } catch (error) { failures.push("Tornado audio/Whisper: " + error.message); }
   }
+  if (env.WORDCAB_API_KEY) {
+    try {
+      const result = await transcribeWithWordcab(videoId, env);
+      return json({ ...result, videoId });
+    } catch (error) { failures.push("Wordcab: " + error.message); }
+  }
   if (env.WYZIE_API_KEY) {
     try {
       const result = await transcribeWithWyzie(videoId, env);
       return json({ ...result, videoId });
     } catch (error) { failures.push("Wyzie: " + error.message); }
   }
-  const configured = [resolverConfigured, tornadoConfigured, Boolean(env.WYZIE_API_KEY)].some(Boolean);
+  const configured = [resolverConfigured, tornadoConfigured, Boolean(env.WORDCAB_API_KEY), Boolean(env.WYZIE_API_KEY)].some(Boolean);
   return json({
     error: configured
       ? "No configured provider could process this video."
@@ -292,6 +361,7 @@ export async function transcribeYouTubeVideo(request, env, user) {
     providersTried: failures,
     setup: [
       "Configure TORNADO_API_KEY for authorized YouTube audio delivery to Cloudflare Whisper.",
+      "Configure WORDCAB_API_KEY for Wordcab YouTube URL transcription.",
       "Configure WYZIE_API_KEY for the paid YouTube URL transcription fallback.",
       "Alternatively configure AUDIO_RESOLVER_URL, AUDIO_RESOLVER_TOKEN and AUDIO_SOURCE_HOSTS for an authorized direct-audio provider."
     ]
