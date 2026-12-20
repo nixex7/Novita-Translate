@@ -13,10 +13,12 @@
   root.id = "novita-autosync";
   root.innerHTML = "<button id='novita-auto-toggle' type='button' aria-expanded='false'>♪ Auto-sync lyrics</button>" +
     "<section id='novita-auto-panel' hidden>" +
-    "<header><strong>Novita · Auto-sync Lyrics</strong><button id='novita-auto-close' type='button' aria-label='Close'>×</button></header>" +
+    "<header><strong>Novita · Whisper Translation</strong><div class='novita-auto-header-actions'><button id='novita-auto-hide-controls' type='button' aria-expanded='true'>Hide buttons</button><button id='novita-auto-close' type='button' aria-label='Close'>×</button></div></header>" +
+    "<div id='novita-auto-controls'>" +
     "<p id='novita-auto-video'></p>" +
     "<button id='novita-auto-transcribe' type='button'>Transcribe and translate with Whisper</button>" +
     "<button id='novita-auto-retry' type='button' disabled>Translate Whisper segments again</button>" +
+    "</div>" +
     "<p id='novita-auto-status' role='status'>Whisper segments will be translated into English using the engine selected in Novita settings. Samplecut is tried first; Firecrawl is the fallback.</p>" +
     "<div id='novita-auto-preview'></div><details id='novita-auto-transcript' hidden><summary>Show full Whisper transcript</summary><pre id='novita-auto-transcript-text'></pre></details></section>";
   document.documentElement.appendChild(root);
@@ -258,6 +260,13 @@
   });
   $("novita-auto-transcribe").addEventListener("click", transcribe);
   $("novita-auto-retry").addEventListener("click", displayWhisperLyrics);
+  $("novita-auto-hide-controls").addEventListener("click", () => {
+    const controls = $("novita-auto-controls");
+    const hidden = !controls.hidden;
+    controls.hidden = hidden;
+    $("novita-auto-hide-controls").textContent = hidden ? "Show buttons" : "Hide buttons";
+    $("novita-auto-hide-controls").setAttribute("aria-expanded", String(!hidden));
+  });
   document.addEventListener("yt-navigate-finish", updateVideo);
   window.addEventListener("popstate", updateVideo);
   document.addEventListener("timeupdate", updateOverlay, true);
