@@ -9,6 +9,7 @@ on:
       - "backend/cloudflare-auth/transcription.test.js"
       - "backend/cloudflare-auth/package.json"
       - "backend/cloudflare-auth/worker.js"
+      - "backend/cloudflare-auth/README.md"
       - "extension/Chrome/content.js"
       - "extension/Chrome/popup.html"
       - ".github/workflows/autosync-audio-check.yml"
