@@ -1,0 +1,50 @@
+name: Build Novita Translate Whisper ZIP packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Whisper branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/youtube-transcription-whisper
+
+      - name: Build Chrome, Edge, and Firefox ZIPs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for browser in Chrome Edge Firefox; do
+            test -f "extension/$browser/manifest.json"
+            mkdir -p "dist/$browser"
+            cp -a "extension/$browser/." "dist/$browser/"
+            (cd "dist/$browser" && zip -qr "../../Novita-Translate-$browser-v1.8.7-whisper.zip" .)
+          done
+
+      - name: Verify ZIP packages
+        run: |
+          python - <<'PY'
+          import json, zipfile
+          for browser in ("Chrome", "Edge", "Firefox"):
+              path = f"Novita-Translate-{browser}-v1.8.7-whisper.zip"
+              with zipfile.ZipFile(path) as archive:
+                  assert archive.testzip() is None, f"Corrupt ZIP: {path}"
+                  manifest = json.loads(archive.read("manifest.json"))
+                  print(f"{path}: valid ZIP, manifest version {manifest.get('version')}")
+          PY
+
+      - name: Upload browser packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: novita-translate-v1.8.7-whisper-browser-zips
+          path: |
+            Novita-Translate-Chrome-v1.8.7-whisper.zip
+            Novita-Translate-Edge-v1.8.7-whisper.zip
+            Novita-Translate-Firefox-v1.8.7-whisper.zip
+          if-no-files-found: error
+          retention-days: 90
