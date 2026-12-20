@@ -268,3 +268,40 @@ test("Resend remains the default email provider unless APIMailer is explicitly s
   assert.equal(payload.from, "Novita Translate <verify@example.com>");
   assert.deepEqual(payload.to, ["person@example.com"]);
 });
+
+
+test("console email provider exposes verification code only in explicitly enabled development mode", async () => {
+  const originalLog = console.log;
+  const logs = [];
+  console.log = (...args) => logs.push(args);
+  try {
+    await sendVerificationEmail({
+      EMAIL_PROVIDER: "console",
+      APP_ENV: "development",
+      ENABLE_DEV_EMAIL_CODES: "true"
+    }, "person@example.com", "123456");
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0][1].to, "person@example.com");
+    assert.equal(logs[0][1].code, "123456");
+  } finally {
+    console.log = originalLog;
+  }
+});
+
+test("console email provider refuses to run unless development mode is explicitly enabled", async () => {
+  await assert.rejects(
+    sendVerificationEmail({
+      EMAIL_PROVIDER: "console",
+      APP_ENV: "production",
+      ENABLE_DEV_EMAIL_CODES: "true"
+    }, "person@example.com", "123456"),
+    /only in explicitly enabled development mode/
+  );
+  await assert.rejects(
+    sendVerificationEmail({
+      EMAIL_PROVIDER: "console",
+      APP_ENV: "development"
+    }, "person@example.com", "123456"),
+    /only in explicitly enabled development mode/
+  );
+});
