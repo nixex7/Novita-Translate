@@ -35,6 +35,7 @@
   let videoElement = null;
   let lastVideoId = getVideoId();
   let lyricSourceLanguage = 'auto';
+  let controlsHidden = false;
 
   function getVideoId() {
     try { return new URL(location.href).searchParams.get('v') || ''; }
@@ -86,7 +87,27 @@
       googleLyricsLink.href = googleLyricsSearchUrl();
     });
 
-    widget.append(startButton, lyricsButton, googleLyricsLink, transcriptionButton);
+    const controlsToggle = document.createElement('button');
+    controlsToggle.className = 'ytsub-controls-toggle';
+    controlsToggle.type = 'button';
+    controlsToggle.textContent = controlsHidden ? 'Show buttons' : 'Hide buttons';
+    controlsToggle.setAttribute('aria-expanded', String(!controlsHidden));
+    controlsToggle.title = controlsHidden ? 'Show the four video controls' : 'Hide the four video controls';
+    controlsToggle.addEventListener('click', () => {
+      controlsHidden = !controlsHidden;
+      buttonGroup.hidden = controlsHidden;
+      controlsToggle.textContent = controlsHidden ? 'Show buttons' : 'Hide buttons';
+      controlsToggle.setAttribute('aria-expanded', String(!controlsHidden));
+      controlsToggle.title = controlsHidden ? 'Show the four video controls' : 'Hide the four video controls';
+      widget.classList.toggle('ytsub-controls-collapsed', controlsHidden);
+    });
+
+    const buttonGroup = document.createElement('div');
+    buttonGroup.className = 'ytsub-button-group';
+    buttonGroup.hidden = controlsHidden;
+    buttonGroup.append(startButton, lyricsButton, googleLyricsLink, transcriptionButton);
+    widget.classList.toggle('ytsub-controls-collapsed', controlsHidden);
+    widget.append(controlsToggle, buttonGroup);
     widget.append(statusNode);
     player.append(widget);
 
