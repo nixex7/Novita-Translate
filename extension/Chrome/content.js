@@ -2,16 +2,16 @@
   if (window.__novitaAutoSyncInstalled) return;
   window.__novitaAutoSyncInstalled = true;
 
-  const clean = value => (value || "").replace(/\\s+/g, " ").trim();
+  const clean = value => (value || "").replace(/\s+/g, " ").trim();
   const getVideoId = () => {
     const url = new URL(location.href);
     return url.searchParams.get("v") ||
       (url.pathname.startsWith("/shorts/") ? url.pathname.split("/")[2] : null);
   };
   const normalize = value => clean(value).toLocaleLowerCase()
-    .normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "")
-    .replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
-  const tokens = value => normalize(value).split(/\\s+/).filter(Boolean);
+    .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const tokens = value => normalize(value).split(/\s+/).filter(Boolean);
 
   const root = document.createElement("div");
   root.id = "novita-autosync";
@@ -100,7 +100,7 @@
 
   async function transcribe() {
     const videoId = getVideoId();
-    const lyrics = $("novita-auto-input").value.split(/\\r?\\n/).map(clean).filter(Boolean);
+    const lyrics = $("novita-auto-input").value.split(/\r?\n/).map(clean).filter(Boolean);
     if (!videoId) return setStatus("No YouTube video is detected.");
     if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const button = $("novita-auto-transcribe");
@@ -111,7 +111,7 @@
         chrome.storage.sync.get({ novitaApiBase: "" }),
         chrome.storage.local.get({ novitaAuthToken: "" })
       ]);
-      const base = String(settings.novitaApiBase || "").trim().replace(/\\/$/, "");
+      const base = String(settings.novitaApiBase || "").trim().replace(/\/$/, "");
       const token = String(local.novitaAuthToken || "");
       if (!base) throw new Error("Enter your deployed Cloudflare Worker URL in the extension settings.");
       if (!token) throw new Error("Sign in with your verified email in the extension settings first.");
