@@ -178,3 +178,13 @@ test("rejects JSON request bodies larger than 8 KB", async () => {
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /valid email/);
 });
+
+
+test("caps JSON bodies on the direct audio endpoint too", async () => {
+  const response = await transcribeApprovedAudio(new Request("https://worker.example/v1/transcriptions/audio-url", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ audioUrl: "https://audio.example/file.mp3", padding: "x".repeat(9000) })
+  }), { AI: { run: async () => ({ text: "" }) } }, { id: 1 });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /valid approved audioUrl/);
+});
