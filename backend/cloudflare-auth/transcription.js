@@ -169,14 +169,34 @@ async function fromSamplecut(videoId, env) {
   throw new Error("Samplecut retry limit reached.");
 }
 
+function parseVtt(vtt) {
+  if (typeof vtt !== "string") return [];
+  const lines = vtt.split(/\\r?\\n/);
+  const segments = [];
+  const stamp = /^(?:(\\d{2}):)?(\\d{2}):(\\d{2})[.,](\\d{3})\\s+-->\\s+(?:(\\d{2}):)?(\\d{2}):(\\d{2})[.,](\\d{3})/;
+  const seconds = (h, m, sec, ms) => Number(h || 0) * 3600 + Number(m) * 60 + Number(sec) + Number(ms) / 1000;
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].trim().match(stamp);
+    if (!match) continue;
+    const textLines = [];
+    for (let j = i + 1; j < lines.length && lines[j].trim(); j++) textLines.push(lines[j].trim());
+    const text = textLines.join(" ").replace(/<[^>]*>/g, "").trim();
+    const start = seconds(match[1], match[2], match[3], match[4]);
+    const end = seconds(match[5], match[6], match[7], match[8]);
+    if (text && Number.isFinite(start) && Number.isFinite(end) && end > start) {
+      segments.push({ start, end, text });
+    }
+  }
+  return segments;
+}
+
 async function runWhisper(audio, env) {
   const result = await env.AI.run(MODEL, { audio: encodeBase64(audio.bytes), task: "transcribe" });
   if (!result || typeof result.text !== "string") throw new Error("Whisper returned an invalid response.");
-  return {
-    ok: true, model: MODEL, transcript: result.text,
-    segments: Array.isArray(result.segments) ? result.segments : [],
-    vtt: typeof result.vtt === "string" ? result.vtt : null
-  };
+  const vtt = typeof result.vtt === "string" ? result.vtt : null;
+  const segments = Array.isArray(result.segments) && result.segments.length
+    ? result.segments : parseVtt(vtt);
+  return { ok: true, model: MODEL, transcript: result.text, segments, vtt };
 }
 
 export async function transcribeApprovedAudio(request, env, user) {
