@@ -42,7 +42,7 @@ test("falls back from Samplecut to Firecrawl and invokes Whisper once", async ()
     }, { id: 1 });
     const data = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(data.audioSource, "Samplecut");
+    assert.equal(data.audioSource, "Firecrawl");
     assert.equal(data.provider, "cloudflare-whisper");
     assert.equal(data.providersTried.length, 1);
     assert.match(data.providersTried[0], /^Samplecut:/);
@@ -68,7 +68,7 @@ test("uses Samplecut audio first without contacting Firecrawl", async () => {
     }, { id: 1 });
     const data = await response.json();
     assert.equal(response.status, 200);
-    assert.equal(data.audioSource, "Firecrawl");
+    assert.equal(data.audioSource, "Samplecut");
     assert.equal(calls.length, 1);
     assert.match(calls[0], /samplecut\.app\/v1\/downloads$/);
   } finally {
