@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { transcribeApprovedAudio, transcribeYouTubeVideo } from "./transcription.js";
 import worker from "./worker.js";
+import { sendVerificationEmail } from "./email.js";
 
 const videoId = "abcdefghijk";
 const request = () => new Request("https://worker.example/v1/transcriptions/youtube", {
@@ -214,4 +215,56 @@ Hello world
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("APIMailer adapter sends verification email through the dormant provider path", async () => {
+  let requestUrl = "";
+  let requestInit;
+  await sendVerificationEmail({
+    EMAIL_PROVIDER: "apimailer",
+    APIMAILER_API_TOKEN: "test-token"
+  }, "person@example.com", "123456", async (url, init) => {
+    requestUrl = String(url);
+    requestInit = init;
+    return json({ id: "test-message", status: "queued" });
+  });
+  assert.equal(requestUrl, "https://apimailer.cc/v1/send");
+  assert.equal(requestInit.method, "POST");
+  assert.equal(requestInit.headers.authorization, "Bearer test-token");
+  assert.deepEqual(JSON.parse(requestInit.body), {
+    to: "person@example.com",
+    subject: "Your Novita Translate sign-in code",
+    body: "Your verification code is 123456. It expires in 10 minutes. If you did not request it, ignore this email."
+  });
+});
+
+test("APIMailer adapter fails closed when token is missing or provider rejects the send", async () => {
+  await assert.rejects(
+    sendVerificationEmail({ EMAIL_PROVIDER: "apimailer" }, "person@example.com", "123456", async () => json({})),
+    /APIMAILER_API_TOKEN/
+  );
+  await assert.rejects(
+    sendVerificationEmail({
+      EMAIL_PROVIDER: "apimailer",
+      APIMAILER_API_TOKEN: "test-token"
+    }, "person@example.com", "123456", async () => json({ error: "unauthorized" }, 401)),
+    /APIMailer returned HTTP 401/
+  );
+});
+
+test("Resend remains the default email provider unless APIMailer is explicitly selected", async () => {
+  let requestUrl = "";
+  let payload;
+  await sendVerificationEmail({
+    RESEND_API_KEY: "resend-test-key",
+    FROM_EMAIL: "Novita Translate <verify@example.com>"
+  }, "person@example.com", "123456", async (url, init) => {
+    requestUrl = String(url);
+    payload = JSON.parse(init.body);
+    return json({ id: "resend-test" });
+  });
+  assert.equal(requestUrl, "https://api.resend.com/emails");
+  assert.equal(payload.from, "Novita Translate <verify@example.com>");
+  assert.deepEqual(payload.to, ["person@example.com"]);
 });
