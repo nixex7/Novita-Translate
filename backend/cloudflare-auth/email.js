@@ -6,6 +6,14 @@ export async function sendVerificationEmail(env, email, code, fetchImpl = fetch)
   const text = "Your verification code is " + code + ". It expires in 10 minutes. If you did not request it, ignore this email.";
   const provider = String(env.EMAIL_PROVIDER || "resend").trim().toLowerCase();
 
+  if (provider === "console") {
+    if (env.APP_ENV !== "development" || env.ENABLE_DEV_EMAIL_CODES !== "true") {
+      throw new Error("Console email delivery is available only in explicitly enabled development mode.");
+    }
+    console.log("[Novita Translate DEV verification]", { to: email, code, expiresInMinutes: 10 });
+    return;
+  }
+
   if (provider === "apimailer") {
     if (!env.APIMAILER_API_TOKEN) throw new Error("APIMailer is selected but APIMAILER_API_TOKEN is not configured.");
     const response = await fetchImpl(APIMAILER_URL, {
