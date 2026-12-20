@@ -21,7 +21,7 @@
     "<p id='novita-auto-video'></p><label for='novita-auto-input'>Paste original lyrics</label>" +
     "<textarea id='novita-auto-input' rows='7' placeholder='Paste one lyric line per row…'></textarea>" +
     "<button id='novita-auto-transcribe' type='button'>Find audio and synchronize lyrics</button>" +
-    "<p id='novita-auto-status' role='status'>Sign in to your Novita account in the extension and configure its Cloudflare Worker URL. No subtitles, CC, microphone, or manual audio upload are used.</p>" +
+    "<p id='novita-auto-status' role='status'>Sign in to Novita and configure the Cloudflare Worker and an authorized audio source. Whisper requires actual audio bytes; a YouTube ID alone is not audio.</p>" +
     "<div id='novita-auto-preview'></div></section>";
   document.documentElement.appendChild(root);
 
@@ -105,7 +105,7 @@
     if (!lyrics.length) return setStatus("Paste the original lyrics first.");
     const button = $("novita-auto-transcribe");
     button.disabled = true;
-    setStatus("Trying the configured audio and transcription providers automatically…");
+    setStatus("Requesting audio from the configured authorized source, then sending it to Cloudflare Whisper…");
     try {
       const [settings, local] = await Promise.all([
         chrome.storage.sync.get({ novitaApiBase: "" }),
