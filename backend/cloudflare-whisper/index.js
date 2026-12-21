@@ -295,7 +295,7 @@ function findDownloadUrl(value, depth = 0) {
 
 async function nottyBots(videoId, env) {
   if (!env.NOTTYBOTS_API_KEY) throw new Error('NottyBots API key is not configured (NOTTYBOTS_API_KEY).');
-  const url = new URL('https://www.nottybots.dev/api/audio');
+  const url = new URL('https://nottybots.dev/api/audio');
   url.searchParams.set('api_key', env.NOTTYBOTS_API_KEY);
   url.searchParams.set('url', youtubeUrl(videoId));
   const data = await serviceJson(url, { headers: { accept: 'application/json' } }, 'NottyBots', 30000);
