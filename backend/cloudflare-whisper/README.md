@@ -20,7 +20,7 @@ This feature is independent of normal subtitle translation and **Find lyrics ind
 
 ## Extractor service configuration
 
-The first four providers are optional until you deploy them. The Worker attempts them in the order above and continues when a provider is unconfigured or unavailable. Samplecut is still attempted last.
+The first four providers are optional until you deploy them. The WaxTap adapter source and Dockerfile are included in this repository at `backend/waxtap-api`. The Worker attempts them in the order above and continues when a provider is unconfigured or unavailable. Samplecut is still attempted last.
 
 Set these as Worker secrets (do not commit credentials):
 
@@ -54,7 +54,7 @@ wrangler secret put WAXTAP_API_KEY
 - **yt-dlp-host:** `POST /get_audio` with `X-API-Key`, poll `GET /status/{task_id}`, then download the returned `file` path.
 - **Poissac9/ytdlp-api:** `GET /stream/{videoId}` returns the audio stream.
 - **OpenGrab:** `POST /api/jobs` with `quality: "audio"`, poll `GET /api/jobs/{job_id}` until `done`, then download `GET /api/jobs/{job_id}/file`.
-- **WaxTap adapter:** this is a custom thin HTTP wrapper because WaxTap itself is a Go library/CLI, not a hosted HTTP API. It must accept `POST /v1/audio` with JSON `{"url":"https://www.youtube.com/watch?v=VIDEO_ID","format":"mp3"}` and return the audio bytes directly with an accepted audio Content-Type. It may require deployment separately; setting `WAXTAP_API_URL` alone does not create or host the adapter.
+- **WaxTap adapter:** the included adapter at `backend/waxtap-api` wraps the Go library because WaxTap itself is not a hosted HTTP API. The adapter accepts `POST /v1/audio` with JSON `{"url":"https://www.youtube.com/watch?v=VIDEO_ID","format":"mp3"}` and return the audio bytes directly with an accepted audio Content-Type. Build and deploy that Docker service separately; setting `WAXTAP_API_URL` alone does not create or host it.
 
 All configured service URLs must use HTTPS. The Worker validates that yt-dlp-host file downloads remain on the configured service host.
 
