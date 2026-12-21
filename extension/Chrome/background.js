@@ -617,7 +617,13 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if(NOVITA_TRANSCRIPTION_WORKER_URL.includes('YOUR_WORKER_SUBDOMAIN')) throw new Error('The Whisper Worker has not been deployed and connected yet.');
       const res=await fetch(NOVITA_TRANSCRIPTION_WORKER_URL+'/v1/transcribe/youtube',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({videoId}),signal:AbortSignal.timeout(240000)});
       const data=await res.json().catch(()=>({}));
-      if(!res.ok) throw new Error(data.error||'Whisper Worker returned HTTP '+res.status+'.');
+      if(!res.ok) {
+        const providerDetails=Array.isArray(data.providersTried)
+          ? data.providersTried.filter(Boolean).join(' | ')
+          : '';
+        const detailSuffix=providerDetails ? ' Provider details: '+providerDetails : '';
+        throw new Error((data.error||'Whisper Worker returned HTTP '+res.status+'.')+detailSuffix+' (HTTP '+res.status+').');
+      }
       const settings=await chrome.storage.sync.get({engine:'mymemory'});
       const engine=['mymemory','google','mozhi'].includes(settings.engine)?settings.engine:'mymemory';
       // Return the raw Whisper segments. The content script detects the source
