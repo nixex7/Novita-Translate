@@ -242,6 +242,112 @@ async function samplecut(videoId, env) {
   throw new Error(lastError);
 }
 
+
+function safeMediaUrl(raw, provider) {
+  let url;
+  try { url = new URL(raw); } catch { throw new Error(provider + ' returned an invalid download URL.'); }
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new Error(provider + ' returned a non-HTTPS or credentialed download URL.');
+  }
+  const host = url.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1'
+      || host === '::1' || host.startsWith('10.') || host.startsWith('192.168.')
+      || /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host)) {
+    throw new Error(provider + ' returned a private-network download URL.');
+  }
+  return url;
+}
+
+async function fetchProviderMedia(rawUrl, provider) {
+  const url = safeMediaUrl(rawUrl, provider);
+  const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
+  const mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+  if (AUDIO_TYPES.has(mime)) return readAudio(response, provider);
+  if (!response.ok) throw new Error(provider + ' media download HTTP ' + response.status);
+  throw new Error(provider + ' download URL did not return an audio content type (' + (mime || 'unknown') + ').');
+}
+
+function findDownloadUrl(value, depth = 0) {
+  if (!value || depth > 5) return '';
+  if (typeof value === 'string') {
+    if (/^https:\\/\\//i.test(value)) return value;
+    return '';
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findDownloadUrl(item, depth + 1);
+      if (found) return found;
+    }
+    return '';
+  }
+  if (typeof value !== 'object') return '';
+  const keys = ['downloadUrl', 'download_url', 'audioUrl', 'audio_url', 'url', 'link', 'streamUrl', 'stream_url'];
+  for (const key of keys) {
+    const candidate = value[key];
+    if (typeof candidate === 'string' && /^https:\\/\\//i.test(candidate)) return candidate;
+  }
+  for (const candidate of Object.values(value)) {
+    const found = findDownloadUrl(candidate, depth + 1);
+    if (found) return found;
+  }
+  return '';
+}
+
+async function nottyBots(videoId, env) {
+  if (!env.NOTTYBOTS_API_KEY) throw new Error('NottyBots API key is not configured (NOTTYBOTS_API_KEY).');
+  const url = new URL('https://www.nottybots.dev/api/audio');
+  url.searchParams.set('api_key', env.NOTTYBOTS_API_KEY);
+  url.searchParams.set('url', youtubeUrl(videoId));
+  const data = await serviceJson(url, { headers: { accept: 'application/json' } }, 'NottyBots', 30000);
+  const mediaUrl = findDownloadUrl(data);
+  if (!mediaUrl) throw new Error('NottyBots response did not contain an audio URL.');
+  return fetchProviderMedia(mediaUrl, 'NottyBots');
+}
+
+async function apimemoMp3(videoId, env) {
+  if (!env.RAPIDAPI_KEY) throw new Error('RapidAPI key is not configured (RAPIDAPI_KEY).');
+  const url = new URL('https://youtube-mp310.p.rapidapi.com/download/mp3');
+  url.searchParams.set('url', youtubeUrl(videoId));
+  const response = await fetch(url, {
+    headers: {
+      'x-rapidapi-key': env.RAPIDAPI_KEY,
+      'x-rapidapi-host': 'youtube-mp310.p.rapidapi.com',
+      accept: 'application/json'
+    },
+    signal: AbortSignal.timeout(45000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error('APIMemo YouTube MP3 HTTP ' + response.status + ': '
+    + (data?.message || data?.error || 'Request failed'));
+  const mediaUrl = findDownloadUrl(data);
+  if (!mediaUrl) throw new Error('APIMemo response did not contain downloadUrl.');
+  return fetchProviderMedia(mediaUrl, 'APIMemo YouTube MP3');
+}
+
+async function youtubeSearchDownload(videoId, env) {
+  if (!env.RAPIDAPI_KEY) throw new Error('RapidAPI key is not configured (RAPIDAPI_KEY).');
+  const host = 'youtube-search-and-download.p.rapidapi.com';
+  const url = new URL('https://' + host + '/video/download');
+  url.searchParams.set('id', videoId);
+  url.searchParams.set('format', 'mp3');
+  const response = await fetch(url, {
+    headers: {
+      'x-rapidapi-key': env.RAPIDAPI_KEY,
+      'x-rapidapi-host': host,
+      accept: 'application/json, audio/*'
+    },
+    signal: AbortSignal.timeout(90000)
+  });
+  const mime = (response.headers.get('content-type') || '').split(';')[0].toLowerCase();
+  if (AUDIO_TYPES.has(mime)) return readAudio(response, 'YouTube Search and Download');
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error('YouTube Search and Download HTTP ' + response.status + ': '
+    + (data?.message || data?.error || 'Request failed'));
+  const mediaUrl = findDownloadUrl(data);
+  if (!mediaUrl) throw new Error('YouTube Search and Download response did not contain an audio/download URL.');
+  return fetchProviderMedia(mediaUrl, 'YouTube Search and Download');
+}
+
 async function transcribeWithGroq(audio, env) {
   if (!env.GROQ_API_KEY) throw new Error('Groq fallback is not configured (optional GROQ_API_KEY secret).');
   const form = new FormData();
@@ -326,9 +432,9 @@ export default {
     let audioSource = '';
     const providersTried = [];
     for (const [name, provider] of [
-      ['yt-dlp-host', () => ytDlpHost(videoId, env)],
-      ['ytdlp-api', () => ytdlpApi(videoId, env)],
-      ['OpenGrab', () => openGrab(videoId, env)],
+      ['NottyBots', () => nottyBots(videoId, env)],
+      ['YouTube Search and Download (RapidAPI)', () => youtubeSearchDownload(videoId, env)],
+      ['APIMemo YouTube MP3 (RapidAPI)', () => apimemoMp3(videoId, env)],
       ['Samplecut', () => samplecut(videoId, env)]
     ]) {
       try {
