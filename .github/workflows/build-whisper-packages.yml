@@ -10,6 +10,7 @@ on:
       - 'extension/Chrome/**'
       - 'extension/Edge/**'
       - 'extension/Firefox/**'
+      - 'backend/cloudflare-whisper/**'
 
 permissions:
   contents: read
