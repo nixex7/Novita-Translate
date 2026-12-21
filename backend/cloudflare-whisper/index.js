@@ -72,6 +72,137 @@ async function readAudio(response, provider) {
   return audio;
 }
 
+function serviceBase(raw, name) {
+  if (!raw) throw new Error(name + ' is not configured.');
+  const url = new URL(raw);
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new Error(name + ' must be an HTTPS base URL without embedded credentials.');
+  }
+  return url;
+}
+
+async function serviceJson(url, options, provider, timeout = 30000) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(provider + ' HTTP ' + response.status + ': '
+      + (data?.error || data?.message || 'Request failed'));
+  }
+  return data;
+}
+
+async function pollTask({ base, taskId, statusPath, done, failed, provider, headers, filePath }) {
+  const deadline = Date.now() + 210000;
+  while (Date.now() < deadline) {
+    const status = await serviceJson(new URL(statusPath(taskId), base), {
+      headers: headers || {}
+    }, provider, 30000);
+    const state = String(status.status || '').toLowerCase();
+    if (failed.includes(state)) throw new Error(provider + ': ' + (status.error || status.message || 'Download failed.'));
+    if (done.includes(state)) {
+      const path = filePath(status, taskId);
+      if (typeof path !== 'string' || !path) throw new Error(provider + ' completed without a file path.');
+      const fileUrl = new URL(path, base);
+      if (fileUrl.origin !== base.origin || fileUrl.protocol !== 'https:') {
+        throw new Error(provider + ' returned a file URL outside its configured host.');
+      }
+      const response = await fetch(fileUrl, {
+        headers: headers || {},
+        signal: AbortSignal.timeout(90000)
+      });
+      return readAudio(response, provider);
+    }
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+  throw new Error(provider + ' timed out while waiting for audio.');
+}
+
+async function ytDlpHost(videoId, env) {
+  const base = serviceBase(env.YTDLP_HOST_URL, 'yt-dlp-host');
+  if (!env.YTDLP_HOST_API_KEY) throw new Error('yt-dlp-host API key is not configured.');
+  const headers = {
+    'content-type': 'application/json',
+    'x-api-key': env.YTDLP_HOST_API_KEY
+  };
+  const task = await serviceJson(new URL('/get_audio', base), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      url: youtubeUrl(videoId),
+      audio_format: 'bestaudio',
+      output_format: 'mp3',
+      output_filename: 'novita-' + videoId
+    })
+  }, 'yt-dlp-host');
+  if (!task.task_id) throw new Error('yt-dlp-host did not return a task ID.');
+  return pollTask({
+    base,
+    taskId: task.task_id,
+    statusPath: id => '/status/' + encodeURIComponent(id),
+    done: ['completed'],
+    failed: ['error', 'failed'],
+    provider: 'yt-dlp-host',
+    headers: {},
+    filePath: status => status.file
+  });
+}
+
+async function ytdlpApi(videoId, env) {
+  const base = serviceBase(env.YTDLP_API_URL, 'ytdlp-api');
+  const headers = {};
+  if (env.YTDLP_API_KEY) headers.authorization = 'Bearer ' + env.YTDLP_API_KEY;
+  const url = new URL('/stream/' + encodeURIComponent(videoId), base);
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(210000)
+  });
+  return readAudio(response, 'ytdlp-api');
+}
+
+async function openGrab(videoId, env) {
+  const base = serviceBase(env.OPENGRAB_URL, 'OpenGrab');
+  if (!env.OPENGRAB_TOKEN) throw new Error('OpenGrab token is not configured.');
+  const headers = {
+    authorization: 'Bearer ' + env.OPENGRAB_TOKEN,
+    'content-type': 'application/json'
+  };
+  const task = await serviceJson(new URL('/api/jobs', base), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      url: youtubeUrl(videoId),
+      quality: 'audio',
+      subs: false,
+      thumb: false,
+      infojson: false
+    })
+  }, 'OpenGrab');
+  if (!task.job_id) throw new Error('OpenGrab did not return a job ID.');
+  return pollTask({
+    base,
+    taskId: task.job_id,
+    statusPath: id => '/api/jobs/' + encodeURIComponent(id),
+    done: ['done', 'completed'],
+    failed: ['error', 'failed', 'cancelled'],
+    provider: 'OpenGrab',
+    headers,
+    filePath: (_status, id) => '/api/jobs/' + encodeURIComponent(id) + '/file'
+  });
+}
+
+async function waxTap(videoId, env) {
+  const base = serviceBase(env.WAXTAP_API_URL, 'WaxTap API wrapper');
+  const headers = { 'content-type': 'application/json' };
+  if (env.WAXTAP_API_KEY) headers.authorization = 'Bearer ' + env.WAXTAP_API_KEY;
+  const response = await fetch(new URL('/v1/audio', base), {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ url: youtubeUrl(videoId), format: 'mp3' }),
+    signal: AbortSignal.timeout(210000)
+  });
+  return readAudio(response, 'WaxTap');
+}
+
 async function samplecut(videoId, env) {
   const headers = {
     'content-type': 'application/json',
@@ -114,7 +245,6 @@ async function samplecut(videoId, env) {
       if (consecutiveDeadlines >= 2) break;
     }
     const retryAfter = Number(response.headers.get('retry-after') || 0);
-    // Never hold the user request for a long provider backoff; move to the next fallback.
     if (!Number.isFinite(retryAfter) || retryAfter < 0 || retryAfter > 6) {
       lastError += '; Retry-After=' + (Number.isFinite(retryAfter) ? retryAfter : 'unknown')
         + 's, skipped retry to avoid a long wait.';
@@ -123,57 +253,6 @@ async function samplecut(videoId, env) {
     if (retryAfter > 0) await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
   }
   throw new Error(lastError);
-}
-
-function hostAllowed(host, configured) {
-  const entries = String(configured || 'storage.googleapis.com,storage.cloud.google.com')
-    .split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
-  return entries.some(entry => host === entry || (entry.startsWith('*.') && host.endsWith(entry.slice(1))));
-}
-
-async function fetchFirecrawlAudio(rawUrl, env) {
-  let url = new URL(rawUrl);
-  if (url.protocol !== 'https:' || !hostAllowed(url.hostname, env.AUDIO_SOURCE_HOSTS)) {
-    throw new Error('Firecrawl returned an audio URL on an unapproved host.');
-  }
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(url, {
-      redirect: 'manual',
-      headers: { accept: 'audio/*' },
-      signal: AbortSignal.timeout(60000)
-    });
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get('location');
-      if (!location || attempt === 2) throw new Error('Audio redirect limit reached.');
-      url = new URL(location, url);
-      if (url.protocol !== 'https:' || !hostAllowed(url.hostname, env.AUDIO_SOURCE_HOSTS)) {
-        throw new Error('Audio redirect host is not approved.');
-      }
-      continue;
-    }
-    return readAudio(response, 'Firecrawl');
-  }
-  throw new Error('Firecrawl audio was unavailable.');
-}
-
-async function firecrawl(videoId, env) {
-  if (!env.FIRECRAWL_API_KEY) throw new Error('Firecrawl fallback is not configured (optional API key).');
-  const response = await fetch('https://api.firecrawl.dev/v2/scrape', {
-    method: 'POST',
-    headers: {
-      authorization: 'Bearer ' + env.FIRECRAWL_API_KEY,
-      'content-type': 'application/json'
-    },
-    body: JSON.stringify({ url: youtubeUrl(videoId), formats: ['audio'] }),
-    signal: AbortSignal.timeout(210000)
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.success === false) {
-    throw new Error(data.error || data.message || 'Firecrawl HTTP ' + response.status);
-  }
-  const audioUrl = data?.data?.audio || data?.audio;
-  if (typeof audioUrl !== 'string') throw new Error('Firecrawl returned no audio URL.');
-  return fetchFirecrawlAudio(audioUrl, env);
 }
 
 async function transcribeWithGroq(audio, env) {
@@ -260,8 +339,11 @@ export default {
     let audioSource = '';
     const providersTried = [];
     for (const [name, provider] of [
-      ['Samplecut', () => samplecut(videoId, env)],
-      ['Firecrawl', () => firecrawl(videoId, env)]
+      ['yt-dlp-host', () => ytDlpHost(videoId, env)],
+      ['ytdlp-api', () => ytdlpApi(videoId, env)],
+      ['OpenGrab', () => openGrab(videoId, env)],
+      ['WaxTap', () => waxTap(videoId, env)],
+      ['Samplecut', () => samplecut(videoId, env)]
     ]) {
       try {
         audio = await provider();
@@ -273,7 +355,7 @@ export default {
     }
     if (!audio) {
       return json({
-        error: 'Audio extraction failed. Samplecut was tried first; Firecrawl is an optional fallback.',
+        error: 'Audio extraction failed. All five configured extractors were attempted in priority order.',
         providersTried
       }, 422, allowedOrigin);
     }
