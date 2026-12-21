@@ -190,19 +190,6 @@ async function openGrab(videoId, env) {
   });
 }
 
-async function waxTap(videoId, env) {
-  const base = serviceBase(env.WAXTAP_API_URL, 'WaxTap API wrapper');
-  const headers = { 'content-type': 'application/json' };
-  if (env.WAXTAP_API_KEY) headers.authorization = 'Bearer ' + env.WAXTAP_API_KEY;
-  const response = await fetch(new URL('/v1/audio', base), {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ url: youtubeUrl(videoId), format: 'mp3' }),
-    signal: AbortSignal.timeout(210000)
-  });
-  return readAudio(response, 'WaxTap');
-}
-
 async function samplecut(videoId, env) {
   const headers = {
     'content-type': 'application/json',
@@ -342,7 +329,6 @@ export default {
       ['yt-dlp-host', () => ytDlpHost(videoId, env)],
       ['ytdlp-api', () => ytdlpApi(videoId, env)],
       ['OpenGrab', () => openGrab(videoId, env)],
-      ['WaxTap', () => waxTap(videoId, env)],
       ['Samplecut', () => samplecut(videoId, env)]
     ]) {
       try {
@@ -355,7 +341,7 @@ export default {
     }
     if (!audio) {
       return json({
-        error: 'Audio extraction failed. All five configured extractors were attempted in priority order.',
+        error: 'Audio extraction failed. All four configured extractors were attempted in priority order.',
         providersTried
       }, 422, allowedOrigin);
     }
