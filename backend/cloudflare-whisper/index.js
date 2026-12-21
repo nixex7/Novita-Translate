@@ -336,6 +336,67 @@ async function transcribeWithGroq(audio, env) {
   return { transcript, segments };
 }
 
+function normalizeSegments(value) {
+  if (!Array.isArray(value)) return [];
+  return value.map(segment => ({
+    start: Number(segment?.start),
+    end: Number(segment?.end),
+    text: String(segment?.text || '').trim()
+  })).filter(segment => Number.isFinite(segment.start)
+    && Number.isFinite(segment.end) && segment.start >= 0
+    && segment.end > segment.start && segment.text)
+    .sort((a, b) => a.start - b.start);
+}
+
+// Whisper occasionally misses an opening vocal phrase. If the first pass
+// starts unusually late, run one additional pass over the same audio and
+// recover only an earlier, non-duplicated prefix. Never shift timestamps:
+// the later, already-working segments remain untouched.
+async function recoverOpeningSegments(audio, env, originalSegments) {
+  const firstStart = originalSegments[0]?.start;
+  if (!Number.isFinite(firstStart) || firstStart <= 8) {
+    return { segments: originalSegments, openingRecovery: 'not-needed' };
+  }
+
+  try {
+    const retry = await env.AI.run(MODEL, {
+      audio: toBase64(audio),
+      task: 'transcribe'
+    });
+    const retrySegments = normalizeSegments(retry?.segments);
+    if (!retrySegments.length) {
+      return { segments: originalSegments, openingRecovery: 'no-retry-segments' };
+    }
+
+    // Only accept retry cues that clearly precede the first-pass opening.
+    // Require a meaningful lead so tiny timestamp variations cannot replace
+    // the original transcript or create duplicate captions.
+    const prefix = retrySegments.filter(segment =>
+      segment.start < firstStart - 1.25 && segment.end <= firstStart + 0.75
+    );
+    if (!prefix.length || prefix[0].start >= firstStart - 1.25) {
+      return { segments: originalSegments, openingRecovery: 'not-recovered' };
+    }
+
+    const merged = [...prefix];
+    for (const segment of originalSegments) {
+      const overlapsPrefix = prefix.some(candidate =>
+        candidate.text.toLowerCase() === segment.text.toLowerCase()
+        || (candidate.start < segment.end && candidate.end > segment.start)
+      );
+      if (!overlapsPrefix) merged.push(segment);
+    }
+    return {
+      segments: merged.sort((a, b) => a.start - b.start),
+      openingRecovery: 'recovered'
+    };
+  } catch {
+    // Recovery is best-effort; a failed second pass must not discard a valid
+    // first transcription.
+    return { segments: originalSegments, openingRecovery: 'retry-failed' };
+  }
+}
+
 function toBase64(bytes) {
   // Encode in bounded chunks to avoid a second full-size binary string in memory.
   // 0x6000 is divisible by 3, so chunk boundaries do not add intermediate padding.
@@ -418,11 +479,14 @@ export default {
       if (typeof result?.text !== 'string' || !result.text.trim()) {
         throw new Error('Cloudflare Whisper returned no transcript.');
       }
+      const firstPassSegments = normalizeSegments(result.segments);
+      const opening = await recoverOpeningSegments(audio, env, firstPassSegments);
       return json({
         ok: true,
         videoId,
         transcript: result.text,
-        segments: Array.isArray(result.segments) ? result.segments : [],
+        segments: opening.segments,
+        openingRecovery: opening.openingRecovery,
         audioSource,
         model: MODEL,
         transcriptionProvider: 'Cloudflare Workers AI',
