@@ -175,15 +175,68 @@ function findDownloadUrl(value, depth = 0) {
   return '';
 }
 
-async function nottyBots(videoId, env) {
-  if (!env.NOTTYBOTS_API_KEY) throw new Error('NottyBots API key is not configured (NOTTYBOTS_API_KEY).');
-  const url = new URL('https://nottybots.dev/api/audio');
-  url.searchParams.set('api_key', env.NOTTYBOTS_API_KEY);
-  url.searchParams.set('url', youtubeUrl(videoId));
-  const data = await serviceJson(url, { headers: { accept: 'application/json' } }, 'NottyBots', 30000);
-  const mediaUrl = findDownloadUrl(data);
-  if (!mediaUrl) throw new Error('NottyBots response did not contain an audio URL.');
-  return fetchProviderMedia(mediaUrl, 'NottyBots');
+async function youtubeInfoDownload(videoId, env) {
+  if (!env.RAPIDAPI_KEY) throw new Error('RapidAPI key is not configured (RAPIDAPI_KEY).');
+  const host = 'youtube-info-download-api.p.rapidapi.com';
+  const startUrl = new URL('https://' + host + '/ajax/download.php');
+  startUrl.searchParams.set('url', youtubeUrl(videoId));
+  startUrl.searchParams.set('format', 'mp3');
+  // Reject videos beyond the standard duration instead of silently incurring
+  // extended-duration multipliers on the provider's usage-based plan.
+  startUrl.searchParams.set('max_duration', '180');
+
+  const startResponse = await fetch(startUrl, {
+    headers: {
+      'x-rapidapi-key': env.RAPIDAPI_KEY,
+      'x-rapidapi-host': host,
+      accept: 'application/json'
+    },
+    signal: AbortSignal.timeout(45000)
+  });
+  const job = await startResponse.json().catch(() => ({}));
+  if (!startResponse.ok || job?.success !== true) {
+    throw new Error('YouTube Info & Download start HTTP ' + startResponse.status + ': '
+      + (job?.message || job?.error || 'Download job could not be started.'));
+  }
+
+  // Only poll the documented progress endpoint; never fetch an arbitrary URL
+  // supplied by a third-party response.
+  let progressUrl;
+  try { progressUrl = new URL(job.progress_url); }
+  catch { throw new Error('YouTube Info & Download returned an invalid progress URL.'); }
+  if (progressUrl.protocol !== 'https:' || progressUrl.hostname !== 'p.savenow.to'
+      || progressUrl.pathname !== '/api/progress') {
+    throw new Error('YouTube Info & Download returned an unexpected progress URL.');
+  }
+
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let temporaryFailures = 0;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    const progressResponse = await fetch(progressUrl, {
+      signal: AbortSignal.timeout(20000)
+    });
+    if (progressResponse.status === 503) {
+      temporaryFailures++;
+      if (temporaryFailures > 20) throw new Error('YouTube Info & Download progress service remained unavailable.');
+      continue;
+    }
+    const progress = await progressResponse.json().catch(() => ({}));
+    if (progressResponse.status === 404) {
+      throw new Error(progress?.message || 'YouTube Info & Download progress job was not found.');
+    }
+    if (!progressResponse.ok) {
+      throw new Error('YouTube Info & Download progress HTTP ' + progressResponse.status + ': '
+        + (progress?.message || progress?.text || 'Progress check failed.'));
+    }
+    if (Number(progress?.progress) >= 1000) {
+      if (progress?.success && typeof progress.download_url === 'string' && progress.download_url) {
+        return fetchProviderMedia(progress.download_url, 'YouTube Info & Download');
+      }
+      throw new Error(progress?.message || progress?.text || 'YouTube Info & Download conversion failed.');
+    }
+  }
+  throw new Error('YouTube Info & Download timed out while preparing the MP3.');
 }
 
 async function apimemoMp3(videoId, env) {
@@ -339,9 +392,9 @@ export default {
     let audioSource = '';
     const providersTried = [];
     for (const [name, provider] of [
-      ['NottyBots', () => nottyBots(videoId, env)],
       ['YouTube Search and Download (RapidAPI)', () => youtubeSearchDownload(videoId, env)],
       ['APIMemo YouTube MP3 (RapidAPI)', () => apimemoMp3(videoId, env)],
+      ['YouTube Info & Download (RapidAPI)', () => youtubeInfoDownload(videoId, env)],
       ['Samplecut', () => samplecut(videoId, env)]
     ]) {
       try {
