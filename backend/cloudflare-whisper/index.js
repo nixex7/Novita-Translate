@@ -77,13 +77,50 @@ async function samplecut(videoId, env) {
     'x-client-name': 'Novita-Translate'
   };
   if (env.SAMPLECUT_API_KEY) headers.authorization = 'Bearer ' + env.SAMPLECUT_API_KEY;
-  const response = await fetch('https://api.samplecut.app/v1/downloads', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ url: youtubeUrl(videoId), format: 'mp3', response: 'file' }),
-    signal: AbortSignal.timeout(210000)
-  });
-  return readAudio(response, 'Samplecut');
+
+  let lastError = 'Samplecut unavailable.';
+  let consecutiveDeadlines = 0;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const response = await fetch('https://api.samplecut.app/v1/downloads', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ url: youtubeUrl(videoId), format: 'mp3', response: 'file' }),
+      signal: AbortSignal.timeout(210000)
+    });
+
+    if (response.ok) return readAudio(response, 'Samplecut');
+
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    let payload = {};
+    if (contentType.includes('application/json')) {
+      payload = await response.json().catch(() => ({}));
+    } else {
+      await response.text().catch(() => '');
+    }
+    const apiError = payload?.error || {};
+    const code = typeof apiError === 'object' ? apiError.code : '';
+    const message = typeof apiError === 'object'
+      ? (apiError.message || 'Samplecut HTTP ' + response.status)
+      : (String(apiError || payload?.message || 'Samplecut HTTP ' + response.status));
+    const retryable = apiError?.retryable === true;
+    lastError = 'Samplecut ' + (code || ('HTTP ' + response.status)) + ': ' + message
+      + ' (retryable: ' + retryable + ')';
+
+    if (!retryable || attempt === 3) break;
+    if (code === 'deadline_exceeded') {
+      consecutiveDeadlines++;
+      if (consecutiveDeadlines >= 2) break;
+    }
+    const retryAfter = Number(response.headers.get('retry-after') || 0);
+    // Never hold the user request for a long provider backoff; move to the next fallback.
+    if (!Number.isFinite(retryAfter) || retryAfter < 0 || retryAfter > 6) {
+      lastError += '; Retry-After=' + (Number.isFinite(retryAfter) ? retryAfter : 'unknown')
+        + 's, skipped retry to avoid a long wait.';
+      break;
+    }
+    if (retryAfter > 0) await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
+  }
+  throw new Error(lastError);
 }
 
 function hostAllowed(host, configured) {
