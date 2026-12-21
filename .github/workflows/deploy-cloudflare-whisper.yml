@@ -1,0 +1,34 @@
+name: Deploy Novita Translate Whisper Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novita-translate-whisper-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Cloudflare Worker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Whisper deployment branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/youtube-transcription-whisper
+
+      - name: Verify Worker configuration
+        run: |
+          test -f backend/cloudflare-whisper/wrangler.toml
+          test -f backend/cloudflare-whisper/index.js
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: backend/cloudflare-whisper
+          command: deploy
