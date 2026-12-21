@@ -1,5 +1,7 @@
 const MODEL = '@cf/openai/whisper-large-v3-turbo';
-const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+// Keep the raw audio below the model request budget after Base64 expansion (~4/3).
+// This raises the old, arbitrary 10 MiB app limit while leaving memory headroom in Workers.
+const MAX_AUDIO_BYTES = 18 * 1024 * 1024;
 const AUDIO_TYPES = new Set([
   'audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/m4a', 'audio/wav',
   'audio/x-wav', 'audio/webm', 'audio/ogg', 'audio/flac'
@@ -54,7 +56,7 @@ async function readAudio(response, provider) {
       total += part.value.byteLength;
       if (total > MAX_AUDIO_BYTES) {
         await reader.cancel();
-        throw new Error('Audio exceeds the 10 MB limit.');
+        throw new Error('Audio exceeds Novita Whisper’s 18 MiB per-request limit. Use a shorter/lower-bitrate source or another extractor.');
       }
       chunks.push(part.value);
     }
@@ -175,11 +177,19 @@ async function firecrawl(videoId, env) {
 }
 
 function toBase64(bytes) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  // Encode in bounded chunks to avoid a second full-size binary string in memory.
+  // 0x6000 is divisible by 3, so chunk boundaries do not add intermediate padding.
+  const parts = [];
+  const chunkSize = 0x6000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    let binary = '';
+    for (let j = 0; j < chunk.length; j += 0x4000) {
+      binary += String.fromCharCode(...chunk.subarray(j, Math.min(j + 0x4000, chunk.length)));
+    }
+    parts.push(btoa(binary));
   }
-  return btoa(binary);
+  return parts.join('');
 }
 
 export default {
