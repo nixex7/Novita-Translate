@@ -52,6 +52,9 @@ jobs:
           cp backend/waxtap-api/Dockerfile backend/waxtap-api/go.mod backend/waxtap-api/main.go backend/waxtap-api/README.md dist/waxtap-api/
           (cd dist/waxtap-api && zip -qr ../../Novita-Translate-WaxTap-API-Adapter-v1.8.7.zip .)
 
+      - name: Build WaxTap adapter container
+        run: docker build -t novita-waxtap-api:test backend/waxtap-api
+
       - name: Verify ZIP packages
         run: |
           python - <<'PY'
