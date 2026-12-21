@@ -6,10 +6,10 @@ This is a separate backend for the **YouTube Transcription** feature.
 
 Audio extraction uses this ordered fallback chain:
 
-1. **NottyBots Media API** — first extractor; direct M4A/audio stream URL.
-2. **YouTube Search and Download (RapidAPI)** — second extractor; requests the audio download for the video.
-3. **APIMemo YouTube MP3 (RapidAPI)** — third extractor; obtains a temporary MP3 download URL.
-4. **Samplecut** — final extractor; existing integration retained.
+1. **YouTube Search and Download (RapidAPI)** — requests an audio download for the video.
+2. **APIMemo YouTube MP3 (RapidAPI)** — obtains a temporary MP3 download URL.
+3. **YouTube Info & Download (RapidAPI)** — starts an MP3 conversion job, polls its progress endpoint, then downloads the temporary MP3.
+4. **Samplecut** — final alternative; existing integration retained.
 
 If an extractor is missing its secret, unavailable, rejects the video, or returns an invalid/non-audio response, the Worker records the reason and tries the next provider.
 
@@ -27,8 +27,7 @@ Configure these secrets in the Cloudflare Worker (never commit API keys):
 
 | Secret | Used by | Required |
 |---|---|---|
-| `NOTTYBOTS_API_KEY` | NottyBots Media API | Yes, to enable NottyBots |
-| `RAPIDAPI_KEY` | YouTube Search and Download and APIMemo YouTube MP3 | Yes, to enable both RapidAPI extractors |
+| `RAPIDAPI_KEY` | YouTube Search and Download, APIMemo YouTube MP3, and YouTube Info & Download | Yes, to enable the RapidAPI extractors |
 | `SAMPLECUT_API_KEY` | Samplecut | Optional; Samplecut also documents limited unauthenticated access |
 | `GROQ_API_KEY` | Secondary transcription only | Optional |
 
@@ -39,7 +38,6 @@ The two RapidAPI integrations share the same `RAPIDAPI_KEY`; subscribe to both A
 From the `backend/cloudflare-whisper` directory, run:
 
 ```sh
-npx wrangler secret put NOTTYBOTS_API_KEY
 npx wrangler secret put RAPIDAPI_KEY
 # Optional:
 npx wrangler secret put SAMPLECUT_API_KEY
@@ -49,13 +47,6 @@ npx wrangler secret put GROQ_API_KEY
 You can also add these under **Cloudflare Dashboard → Workers & Pages → novita-translate-whisper → Settings → Variables and Secrets**.
 
 ## Provider details
-
-### NottyBots Media API
-
-- API endpoint: `GET https://nottybots.dev/api/audio`
-- Query parameters: `api_key` and `url` (the YouTube video URL).
-- The Worker reads the returned `url` and downloads the audio stream.
-- The service advertises 5,000 requests/day on its free plan. This is the provider's published quota, not a guaranteed allowance or independently verified SLA.
 
 ### YouTube Search and Download (RapidAPI)
 
@@ -70,6 +61,16 @@ You can also add these under **Cloudflare Dashboard → Workers & Pages → novi
 - Endpoint used: `GET /download/mp3?url={youtubeUrl}`
 - The response provides a temporary `downloadUrl`; the Worker immediately downloads it once.
 - APIMemo lists 220 requests/day on the free BASIC plan.
+
+### YouTube Info & Download (RapidAPI)
+
+- RapidAPI host: `youtube-info-download-api.p.rapidapi.com`
+- Start endpoint: `GET /ajax/download.php?format=mp3&url={youtubeUrl}&max_duration=180`
+- Authentication: the shared `RAPIDAPI_KEY` with `x-rapidapi-key` and `x-rapidapi-host` headers.
+- The Worker polls the returned `https://p.savenow.to/api/progress` URL every 1.5 seconds, up to 10 minutes. Progress polling is documented as free and does not count against the RapidAPI quota.
+- When `progress=1000`, `success=1`, and `download_url` is present, the Worker immediately downloads the temporary MP3.
+- The `max_duration=180` guard rejects videos longer than 180 minutes rather than opting into extended-duration price multipliers.
+- The provider's Basic plan is advertised as free with 500 units/day; downloads consume units, so monitor the RapidAPI subscription and usage dashboard. The free quota is shared by all users of this Worker.
 
 ### Samplecut
 
