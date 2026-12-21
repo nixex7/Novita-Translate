@@ -11,7 +11,6 @@ on:
       - 'extension/Edge/**'
       - 'extension/Firefox/**'
       - 'backend/cloudflare-whisper/**'
-      - 'backend/waxtap-api/**'
       - 'docs/YOUTUBE_TRANSCRIPTION.md'
 
 permissions:
@@ -44,17 +43,6 @@ jobs:
           mkdir -p dist/cloudflare-whisper
           cp backend/cloudflare-whisper/index.js backend/cloudflare-whisper/wrangler.toml dist/cloudflare-whisper/
           (cd dist/cloudflare-whisper && zip -qr ../../Novita-Translate-Cloudflare-Whisper-Worker-v1.8.7.zip .)
-      - name: Package WaxTap HTTP adapter
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist/waxtap-api
-          cp backend/waxtap-api/Dockerfile backend/waxtap-api/go.mod backend/waxtap-api/main.go backend/waxtap-api/README.md dist/waxtap-api/
-          (cd dist/waxtap-api && zip -qr ../../Novita-Translate-WaxTap-API-Adapter-v1.8.7.zip .)
-
-      - name: Build WaxTap adapter container
-        run: docker build -t novita-waxtap-api:test backend/waxtap-api
-
       - name: Verify ZIP packages
         run: |
           python - <<'PY'
@@ -85,6 +73,5 @@ jobs:
           path: |
             Novita-Translate-Chrome-v1.8.7-whisper.zip
             Novita-Translate-Cloudflare-Whisper-Worker-v1.8.7.zip
-            Novita-Translate-WaxTap-API-Adapter-v1.8.7.zip
           if-no-files-found: error
           retention-days: 90
