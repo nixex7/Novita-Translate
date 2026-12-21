@@ -9,8 +9,7 @@ Audio extraction uses this ordered fallback chain:
 1. **yt-dlp-host** — primary; self-hosted HTTP API.
 2. **ytdlp-api** (Poissac9) — second; self-hosted HTTP API.
 3. **OpenGrab** — third; self-hosted HTTP API.
-4. **WaxTap** — fourth; requires a small HTTP adapter around the WaxTap Go library.
-5. **Samplecut** — fifth and final fallback; existing integration retained.
+4. **Samplecut** — fourth and final fallback; existing integration retained.
 
 The Worker continues to use Cloudflare Workers AI Whisper as the primary transcriber. If Cloudflare transcription fails or returns no text, it tries Groq `whisper-large-v3` as a secondary transcription provider when `GROQ_API_KEY` is configured.
 
@@ -20,7 +19,7 @@ This feature is independent of normal subtitle translation and **Find lyrics ind
 
 ## Extractor service configuration
 
-The first four providers are optional until you deploy them. The WaxTap adapter source and Dockerfile are included in this repository at `backend/waxtap-api`. The Worker attempts them in the order above and continues when a provider is unconfigured or unavailable. Samplecut is still attempted last.
+The first three providers are optional until you deploy them. The Worker attempts them in the order above and continues when a provider is unconfigured or unavailable. Samplecut is attempted fourth and last.
 
 Set these as Worker secrets (do not commit credentials):
 
@@ -32,8 +31,6 @@ Set these as Worker secrets (do not commit credentials):
 | `YTDLP_API_KEY` | Optional bearer token if your ytdlp-api fork adds authentication |
 | `OPENGRAB_URL` | HTTPS base URL for your OpenGrab deployment |
 | `OPENGRAB_TOKEN` | OpenGrab bearer token |
-| `WAXTAP_API_URL` | HTTPS base URL for the WaxTap HTTP adapter described below |
-| `WAXTAP_API_KEY` | Optional bearer token for that adapter |
 | `SAMPLECUT_API_KEY` | Optional Samplecut API key |
 | `GROQ_API_KEY` | Optional Groq transcription fallback key |
 
@@ -45,8 +42,6 @@ wrangler secret put YTDLP_HOST_API_KEY
 wrangler secret put YTDLP_API_URL
 wrangler secret put OPENGRAB_URL
 wrangler secret put OPENGRAB_TOKEN
-wrangler secret put WAXTAP_API_URL
-wrangler secret put WAXTAP_API_KEY
 ```
 
 ### Expected service APIs
@@ -54,11 +49,10 @@ wrangler secret put WAXTAP_API_KEY
 - **yt-dlp-host:** `POST /get_audio` with `X-API-Key`, poll `GET /status/{task_id}`, then download the returned `file` path.
 - **Poissac9/ytdlp-api:** `GET /stream/{videoId}` returns the audio stream.
 - **OpenGrab:** `POST /api/jobs` with `quality: "audio"`, poll `GET /api/jobs/{job_id}` until `done`, then download `GET /api/jobs/{job_id}/file`.
-- **WaxTap adapter:** the included adapter at `backend/waxtap-api` wraps the Go library because WaxTap itself is not a hosted HTTP API. The adapter accepts `POST /v1/audio` with JSON `{"url":"https://www.youtube.com/watch?v=VIDEO_ID","format":"mp3"}` and return the audio bytes directly with an accepted audio Content-Type. Build and deploy that Docker service separately; setting `WAXTAP_API_URL` alone does not create or host it.
 
 All configured service URLs must use HTTPS. The Worker validates that yt-dlp-host file downloads remain on the configured service host.
 
-**Hosting and availability:** these are not public free endpoints supplied by Novita Translate. You must deploy and operate each service yourself. The Poissac9/ytdlp-api project describes itself as personal/educational use only and explicitly warns against commercial use. WaxTap targets public videos; private, age-restricted, and login-gated videos are expected failures.
+**Hosting and availability:** the first three are not public free endpoints supplied by Novita Translate. You must deploy and operate each service yourself. The Poissac9/ytdlp-api project describes itself as personal/educational use only and explicitly warns against commercial use.
 
 ## Simple setup
 
