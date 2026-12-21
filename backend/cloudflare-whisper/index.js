@@ -324,6 +324,31 @@ async function apimemoMp3(videoId, env) {
   return fetchProviderMedia(mediaUrl, 'APIMemo YouTube MP3');
 }
 
+
+function findAudioDownloadUrl(value, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 6) return '';
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findAudioDownloadUrl(item, depth + 1);
+      if (found) return found;
+    }
+    return '';
+  }
+  const mediaType = String(value.mimeType || value.mime_type || value.mime
+    || value.contentType || value.content_type || value.type || '').toLowerCase();
+  const isAudio = mediaType.includes('audio') || value.audioOnly === true || value.audio_only === true;
+  if (isAudio) {
+    for (const key of ['downloadUrl', 'download_url', 'audioUrl', 'audio_url', 'url', 'link', 'streamUrl', 'stream_url']) {
+      if (typeof value[key] === 'string' && /^https:\\/\\//i.test(value[key])) return value[key];
+    }
+  }
+  for (const candidate of Object.values(value)) {
+    const found = findAudioDownloadUrl(candidate, depth + 1);
+    if (found) return found;
+  }
+  return '';
+}
+
 async function youtubeSearchDownload(videoId, env) {
   if (!env.RAPIDAPI_KEY) throw new Error('RapidAPI key is not configured (RAPIDAPI_KEY).');
   const host = 'youtube-search-and-download.p.rapidapi.com';
@@ -343,7 +368,7 @@ async function youtubeSearchDownload(videoId, env) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error('YouTube Search and Download HTTP ' + response.status + ': '
     + (data?.message || data?.error || 'Request failed'));
-  const mediaUrl = findDownloadUrl(data);
+  const mediaUrl = findAudioDownloadUrl(data) || findDownloadUrl(data);
   if (!mediaUrl) throw new Error('YouTube Search and Download response did not contain an audio/download URL.');
   return fetchProviderMedia(mediaUrl, 'YouTube Search and Download');
 }
