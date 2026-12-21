@@ -1,76 +1,102 @@
 # Novita Translate — YouTube Whisper Worker
 
-This is a separate backend for the **YouTube Transcription** button.
+This is a separate backend for the **YouTube Transcription** feature.
 
 ## What it does
 
 Audio extraction uses this ordered fallback chain:
 
-1. **yt-dlp-host** — primary; self-hosted HTTP API.
-2. **ytdlp-api** (Poissac9) — second; self-hosted HTTP API.
-3. **OpenGrab** — third; self-hosted HTTP API.
-4. **Samplecut** — fourth and final fallback; existing integration retained.
+1. **NottyBots Media API** — first extractor; direct M4A/audio stream URL.
+2. **YouTube Search and Download (RapidAPI)** — second extractor; requests the audio download for the video.
+3. **APIMemo YouTube MP3 (RapidAPI)** — third extractor; obtains a temporary MP3 download URL.
+4. **Samplecut** — final extractor; existing integration retained.
 
-The Worker continues to use Cloudflare Workers AI Whisper as the primary transcriber. If Cloudflare transcription fails or returns no text, it tries Groq `whisper-large-v3` as a secondary transcription provider when `GROQ_API_KEY` is configured.
+If an extractor is missing its secret, unavailable, rejects the video, or returns an invalid/non-audio response, the Worker records the reason and tries the next provider.
 
-Groq is a **transcription fallback**, not an audio extractor. The browser extension translates the returned timestamped transcript with the selected engine: MyMemory, Google Translate, or Mozhi.
+The Worker uses Cloudflare Workers AI Whisper as the primary transcriber. If Cloudflare transcription fails or returns no text, it tries Groq `whisper-large-v3` as a secondary transcription provider when `GROQ_API_KEY` is configured.
 
-This feature is independent of normal subtitle translation and **Find lyrics independently**. It does not use email login, a custom account system, a D1 database, custom credits, OCR, microphone access, tab capture, or manual audio uploads.
+Groq is a **transcription fallback**, not an audio extractor. The browser extension translates the returned transcript with the selected engine: MyMemory, Google Translate, or Mozhi.
 
-## Extractor service configuration
+This feature is independent of normal subtitle translation and **Find lyrics independently**. It does not use OCR, microphone access, tab capture, or manual audio uploads.
 
-The first three providers are optional until you deploy them. The Worker attempts them in the order above and continues when a provider is unconfigured or unavailable. Samplecut is attempted fourth and last.
+## Required Cloudflare configuration
 
-Set these as Worker secrets (do not commit credentials):
+Keep the existing Workers AI binding named **`AI`**.
 
-| Secret | Purpose |
-|---|---|
-| `YTDLP_HOST_URL` | HTTPS base URL for your yt-dlp-host deployment |
-| `YTDLP_HOST_API_KEY` | API key with `get_audio` permission |
-| `YTDLP_API_URL` | HTTPS base URL for your Poissac9/ytdlp-api deployment |
-| `YTDLP_API_KEY` | Optional bearer token if your ytdlp-api fork adds authentication |
-| `OPENGRAB_URL` | HTTPS base URL for your OpenGrab deployment |
-| `OPENGRAB_TOKEN` | OpenGrab bearer token |
-| `SAMPLECUT_API_KEY` | Optional Samplecut API key |
-| `GROQ_API_KEY` | Optional Groq transcription fallback key |
+Configure these secrets in the Cloudflare Worker (never commit API keys):
 
-Example setup (replace values with your own deployed service URLs and credentials):
+| Secret | Used by | Required |
+|---|---|---|
+| `NOTTYBOTS_API_KEY` | NottyBots Media API | Yes, to enable NottyBots |
+| `RAPIDAPI_KEY` | YouTube Search and Download and APIMemo YouTube MP3 | Yes, to enable both RapidAPI extractors |
+| `SAMPLECUT_API_KEY` | Samplecut | Optional; Samplecut also documents limited unauthenticated access |
+| `GROQ_API_KEY` | Secondary transcription only | Optional |
+
+The two RapidAPI integrations share the same `RAPIDAPI_KEY`; subscribe to both APIs in RapidAPI if you intend to use both. Each subscription has its own quota.
+
+### Add secrets
+
+From the `backend/cloudflare-whisper` directory, run:
 
 ```sh
-wrangler secret put YTDLP_HOST_URL
-wrangler secret put YTDLP_HOST_API_KEY
-wrangler secret put YTDLP_API_URL
-wrangler secret put OPENGRAB_URL
-wrangler secret put OPENGRAB_TOKEN
+npx wrangler secret put NOTTYBOTS_API_KEY
+npx wrangler secret put RAPIDAPI_KEY
+# Optional:
+npx wrangler secret put SAMPLECUT_API_KEY
+npx wrangler secret put GROQ_API_KEY
 ```
 
-### Expected service APIs
+You can also add these under **Cloudflare Dashboard → Workers & Pages → novita-translate-whisper → Settings → Variables and Secrets**.
 
-- **yt-dlp-host:** `POST /get_audio` with `X-API-Key`, poll `GET /status/{task_id}`, then download the returned `file` path.
-- **Poissac9/ytdlp-api:** `GET /stream/{videoId}` returns the audio stream.
-- **OpenGrab:** `POST /api/jobs` with `quality: "audio"`, poll `GET /api/jobs/{job_id}` until `done`, then download `GET /api/jobs/{job_id}/file`.
+## Provider details
 
-All configured service URLs must use HTTPS. The Worker validates that yt-dlp-host file downloads remain on the configured service host.
+### NottyBots Media API
 
-**Hosting and availability:** the first three are not public free endpoints supplied by Novita Translate. You must deploy and operate each service yourself. The Poissac9/ytdlp-api project describes itself as personal/educational use only and explicitly warns against commercial use.
+- API endpoint: `GET https://nottybots.dev/api/audio`
+- Query parameters: `api_key` and `url` (the YouTube video URL).
+- The Worker reads the returned `url` and downloads the audio stream.
+- The service advertises 5,000 requests/day on its free plan. This is the provider's published quota, not a guaranteed allowance or independently verified SLA.
 
-## Simple setup
+### YouTube Search and Download (RapidAPI)
 
-Only one Cloudflare binding is required: **Workers AI**, named `AI`.
+- RapidAPI host: `youtube-search-and-download.p.rapidapi.com`
+- Endpoint used: `GET /video/download?id={videoId}&format=mp3`
+- Authentication: `x-rapidapi-key` and `x-rapidapi-host`.
+- APIMemo lists 500 requests/day on the free BASIC plan. The API's quota consumption for the download endpoint should be monitored in the RapidAPI dashboard.
 
-1. In Cloudflare, create a Worker named `novita-translate-whisper`.
-2. Connect the Worker to Workers AI with the binding name `AI`.
-3. Deploy the Worker code from `index.js`.
-4. Configure whichever extractor service secrets you have deployed.
-5. Optional: add `GROQ_API_KEY` to enable the secondary Groq transcriber.
+### APIMemo YouTube MP3 (RapidAPI)
 
-The deployed Worker URL is `https://novita-translate-whisper.xacknarog.workers.dev`. The Chrome, Edge, and Firefox background scripts call its `/v1/transcribe/youtube` endpoint.
+- RapidAPI host: `youtube-mp310.p.rapidapi.com`
+- Endpoint used: `GET /download/mp3?url={youtubeUrl}`
+- The response provides a temporary `downloadUrl`; the Worker immediately downloads it once.
+- APIMemo lists 220 requests/day on the free BASIC plan.
 
-## Limits and notes
+### Samplecut
 
-- Audio is limited to 18 MiB per request by this Worker.
-- Extractors are attempted sequentially; a slow or unavailable service delays fallback to the next provider.
-- Groq has its own account-level rate and audio-duration limits; enabling the secret does not increase those limits.
+- Endpoint: `POST https://api.samplecut.app/v1/downloads`
+- Request: `{ url, format: "mp3", response: "file" }`
+- The optional `SAMPLECUT_API_KEY` is sent as a Bearer token.
+- Free limits and supported source lengths can change; consult Samplecut's current documentation.
+
+## Deployment
+
+1. Confirm the Worker is named `novita-translate-whisper`.
+2. Confirm the Workers AI binding is named `AI`.
+3. Add the secrets for the providers you have subscribed to.
+4. Deploy the Worker from this directory:
+
+```sh
+npx wrangler deploy
+```
+
+The deployed Worker URL is `https://novita-translate-whisper.xacknarog.workers.dev`. The Chrome, Edge, and Firefox background scripts call `/v1/transcribe/youtube`.
+
+## Limits and operational notes
+
+- Audio is limited to **18 MiB per request** by this Worker.
+- Extractors are attempted sequentially in the order listed above. A slow provider can delay the next fallback.
+- The Worker only accepts HTTPS media URLs and validates that the returned media is audio before passing it to Whisper.
 - A best-effort in-memory usage limit reduces repeated requests (five per IP per hour and one per video/IP per ten minutes). It is not a durable account quota and may reset when Cloudflare replaces a Worker isolate.
-- Third-party services, quotas, APIs, and YouTube extraction compatibility can change.
-- The Worker only processes videos the user is authorized to transcribe.
+- API quotas are provider-side and may be shared by every user of this public Worker. Monitor usage and configure provider billing/limits to avoid unexpected charges.
+- Third-party services, quotas, API response formats, and YouTube extraction compatibility can change. Test each integration with videos you are authorized to process before relying on it in production.
+- Users are responsible for ensuring that their use of source media complies with applicable law and platform terms.
