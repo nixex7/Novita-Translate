@@ -20,7 +20,7 @@ The first four extractors are optional deployments. They are not public hosted s
 | 4 | WaxTap | `WAXTAP_API_URL` (optional `WAXTAP_API_KEY`) |
 | 5 | Samplecut | optional `SAMPLECUT_API_KEY` |
 
-WaxTap is a Go library/CLI rather than an HTTP service. The Worker expects a separately deployed adapter that accepts `POST /v1/audio` with `{"url":"...","format":"mp3"}` and responds with audio bytes. The Worker integration does not host that adapter automatically.
+WaxTap is a Go library/CLI rather than an HTTP service. This repository includes an authenticated Docker adapter at `backend/waxtap-api`; deploy it separately. The adapter accepts `POST /v1/audio` with `{"url":"...","format":"mp3"}` and responds with audio bytes. The Worker integration does not host that adapter automatically.
 
 Set secrets with `wrangler secret put SECRET_NAME` from the Worker project directory, or add them in the Cloudflare dashboard. Never commit API keys or tokens.
 
