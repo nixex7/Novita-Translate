@@ -176,6 +176,34 @@ async function firecrawl(videoId, env) {
   return fetchFirecrawlAudio(audioUrl, env);
 }
 
+async function transcribeWithGroq(audio, env) {
+  if (!env.GROQ_API_KEY) throw new Error('Groq fallback is not configured (optional GROQ_API_KEY secret).');
+  const form = new FormData();
+  form.append('file', new Blob([audio], { type: 'audio/mpeg' }), 'novita-audio.mp3');
+  form.append('model', 'whisper-large-v3');
+  form.append('response_format', 'verbose_json');
+  form.append('timestamp_granularities[]', 'segment');
+  const response = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + env.GROQ_API_KEY },
+    body: form,
+    signal: AbortSignal.timeout(180000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data?.error?.message || data?.message || 'Groq HTTP ' + response.status;
+    throw new Error(detail);
+  }
+  const transcript = typeof data.text === 'string' ? data.text.trim() : '';
+  if (!transcript) throw new Error('Groq Whisper returned no transcript.');
+  const segments = Array.isArray(data.segments) ? data.segments.map(segment => ({
+    start: Number(segment.start) || 0,
+    end: Number(segment.end) || 0,
+    text: String(segment.text || '')
+  })) : [];
+  return { transcript, segments };
+}
+
 function toBase64(bytes) {
   // Encode in bounded chunks to avoid a second full-size binary string in memory.
   // 0x6000 is divisible by 3, so chunk boundaries do not add intermediate padding.
@@ -250,10 +278,11 @@ export default {
       }, 422, allowedOrigin);
     }
 
+    let primaryError = null;
     try {
       const result = await env.AI.run(MODEL, { audio: toBase64(audio), task: 'transcribe' });
       if (typeof result?.text !== 'string' || !result.text.trim()) {
-        throw new Error('Whisper returned no transcript.');
+        throw new Error('Cloudflare Whisper returned no transcript.');
       }
       return json({
         ok: true,
@@ -262,11 +291,32 @@ export default {
         segments: Array.isArray(result.segments) ? result.segments : [],
         audioSource,
         model: MODEL,
+        transcriptionProvider: 'Cloudflare Workers AI',
+        providersTried
+      }, 200, allowedOrigin);
+    } catch (error) {
+      primaryError = error?.message || 'Unknown Cloudflare Whisper error';
+    }
+
+    // Groq is a secondary transcription provider only. Audio extraction order
+    // remains unchanged; no API key is needed unless this fallback is enabled.
+    try {
+      const fallback = await transcribeWithGroq(audio, env);
+      return json({
+        ok: true,
+        videoId,
+        transcript: fallback.transcript,
+        segments: fallback.segments,
+        audioSource,
+        model: 'whisper-large-v3',
+        transcriptionProvider: 'Groq',
+        fallbackFrom: 'Cloudflare Workers AI',
+        primaryError,
         providersTried
       }, 200, allowedOrigin);
     } catch (error) {
       return json({
-        error: 'Cloudflare Whisper failed: ' + (error?.message || 'Unknown error'),
+        error: 'Cloudflare Whisper failed: ' + primaryError + '. Groq secondary failed: ' + (error?.message || 'Unknown error'),
         audioSource,
         providersTried
       }, 502, allowedOrigin);
