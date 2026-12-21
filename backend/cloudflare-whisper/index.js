@@ -134,7 +134,7 @@ function safeMediaUrl(raw, provider) {
   const host = url.hostname.toLowerCase();
   if (host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1'
       || host === '::1' || host.startsWith('10.') || host.startsWith('192.168.')
-      || /^172\\.(1[6-9]|2[0-9]|3[01])\\./.test(host)) {
+      || (host.startsWith('172.') && Number(host.split('.')[1]) >= 16 && Number(host.split('.')[1]) <= 31)) {
     throw new Error(provider + ' returned a private-network download URL.');
   }
   return url;
@@ -152,7 +152,7 @@ async function fetchProviderMedia(rawUrl, provider) {
 function findDownloadUrl(value, depth = 0) {
   if (!value || depth > 5) return '';
   if (typeof value === 'string') {
-    if (/^https:\\/\\//i.test(value)) return value;
+    if (value.startsWith('https://')) return value;
     return '';
   }
   if (Array.isArray(value)) {
@@ -166,7 +166,7 @@ function findDownloadUrl(value, depth = 0) {
   const keys = ['downloadUrl', 'download_url', 'audioUrl', 'audio_url', 'url', 'link', 'streamUrl', 'stream_url'];
   for (const key of keys) {
     const candidate = value[key];
-    if (typeof candidate === 'string' && /^https:\\/\\//i.test(candidate)) return candidate;
+    if (typeof candidate === 'string' && candidate.startsWith('https://')) return candidate;
   }
   for (const candidate of Object.values(value)) {
     const found = findDownloadUrl(candidate, depth + 1);
@@ -221,7 +221,7 @@ function findAudioDownloadUrl(value, depth = 0) {
   const isAudio = mediaType.includes('audio') || value.audioOnly === true || value.audio_only === true;
   if (isAudio) {
     for (const key of ['downloadUrl', 'download_url', 'audioUrl', 'audio_url', 'url', 'link', 'streamUrl', 'stream_url']) {
-      if (typeof value[key] === 'string' && /^https:\\/\\//i.test(value[key])) return value[key];
+      if (typeof value[key] === 'string' && value[key].startsWith('https://')) return value[key];
     }
   }
   for (const candidate of Object.values(value)) {
