@@ -56,3 +56,11 @@ jobs:
             Novita-Translate-Firefox-v1.8.7-whisper.zip
           if-no-files-found: error
           retention-days: 90
+
+      - name: Upload Chrome-only package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Novita-Translate-Chrome-v1.8.7-whisper
+          path: Novita-Translate-Chrome-v1.8.7-whisper.zip
+          if-no-files-found: error
+          retention-days: 90
