@@ -142,7 +142,7 @@ async function ytDlpHost(videoId, env) {
     done: ['completed'],
     failed: ['error', 'failed'],
     provider: 'yt-dlp-host',
-    headers: {},
+    headers: { 'x-api-key': env.YTDLP_HOST_API_KEY },
     filePath: status => status.file
   });
 }
