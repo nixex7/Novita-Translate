@@ -35,7 +35,7 @@
   let videoElement = null;
   let lastVideoId = getVideoId();
   let lyricSourceLanguage = 'auto';
-  let controlsHidden = false;
+  let controlsHidden = true;
 
   function getVideoId() {
     try { return new URL(location.href).searchParams.get('v') || ''; }
