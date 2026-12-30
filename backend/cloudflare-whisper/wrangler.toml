@@ -1,6 +1,7 @@
 name = "novita-translate-whisper"
 main = "index.js"
 compatibility_date = "2026-12-20"
+keep_vars = true
 
 [ai]
 binding = "AI"
